@@ -1,0 +1,182 @@
+{
+ "format": 3,
+ "family": "ab",
+ "cpu": "c14",
+ "comment": "Tags: the same motor start/stop as the seal-in example, written with tag names. Start and Stop are tags for the inputs I:0/0 and I:0/1, Motor and Lamp for the outputs O:0/0 and O:0/1, and Running is a BOOL tag that the controller places in the bit file by itself. Open PLC > Tags to see the table. DI_00 to DI_07 and DO_00 to DO_03 are built-in tags and need no table.",
+ "language": "lad",
+ "ladder": {
+  "networks": [],
+  "scanMs": 10,
+  "symbols": {}
+ },
+ "fbd": {
+  "blocks": [],
+  "wires": [],
+  "scanMs": 10
+ },
+ "ab": {
+  "rungs": [
+   {
+    "comment": "Start or the Running bit keeps the Motor on while Stop (normally closed) is not pressed.",
+    "elements": [
+     {
+      "k": "branch",
+      "paths": [
+       [
+        {
+         "k": "ins",
+         "op": "XIC",
+         "args": [
+          "Start"
+         ]
+        }
+       ],
+       [
+        {
+         "k": "ins",
+         "op": "XIC",
+         "args": [
+          "Running"
+         ]
+        }
+       ]
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "XIC",
+      "args": [
+       "Stop"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTE",
+      "args": [
+       "Running"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "Running drives the Motor contactor.",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "XIC",
+      "args": [
+       "Running"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTE",
+      "args": [
+       "Motor"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "The lamp Lamp shows that the motor runs (built-in tag DO_01 is the same output as O:0/1 if you prefer it).",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "XIC",
+      "args": [
+       "Running"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTE",
+      "args": [
+       "Lamp"
+      ]
+     }
+    ]
+   }
+  ],
+  "symbols": {},
+  "tags": {
+   "Start": "I:0/0",
+   "Stop": "I:0/1",
+   "Motor": "O:0/0",
+   "Lamp": "O:0/1",
+   "Running": "BOOL"
+  }
+ },
+ "panel": {
+  "devices": [
+   {
+    "id": 1,
+    "kind": "motor",
+    "x": 440,
+    "y": 830,
+    "label": "Motor",
+    "props": {}
+   }
+  ],
+  "wires": [
+   {
+    "from": "d1.p",
+    "to": "qcon.Q1p",
+    "color": "red",
+    "points": [
+     {
+      "x": 465.2,
+      "y": 1086
+     },
+     {
+      "x": 90,
+      "y": 1086
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d1.n",
+    "to": "qcon.Q1n",
+    "color": "blue",
+    "points": [
+     {
+      "x": 538,
+      "y": 1095
+     },
+     {
+      "x": 135,
+      "y": 1095
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d1.g",
+    "to": "qcon.Q1g",
+    "color": "earth",
+    "points": [
+     {
+      "x": 610.8,
+      "y": 1104
+     },
+     {
+      "x": 180,
+      "y": 1104
+     }
+    ],
+    "curved": false
+   }
+  ],
+  "fixedProps": {
+   "swI1": {
+    "mode": "make"
+   },
+   "swI2": {
+    "mode": "break"
+   }
+  }
+ },
+ "scada": {
+  "items": []
+ }
+}

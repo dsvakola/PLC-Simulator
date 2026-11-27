@@ -10,7 +10,7 @@ wires that are on turn red.
 
 Developed by Prof. Dattaraj S. Vidyasagar & Prof. Yash D. Vidyasagar, for
 Vidyasagar Academy.
-Website: https://vsa.edu.in/software/ · E-mail: softinquiry@vsa.edu.in
+Website: https://vsa.edu.in/ · E-mail: softinquiry@vsa.edu.in
 
 ## What it does
 
@@ -21,6 +21,7 @@ Website: https://vsa.edu.in/software/ · E-mail: softinquiry@vsa.edu.in
   Q and I connectors, the PLC module), wired inside, plus push buttons,
   sensors, a potentiometer, a PT100, lamps, buzzer, hooter, motor and
   contactor that the student places and wires.
+- **Two program families** (chosen in File > New): LOGO-style function block diagrams, or Allen-Bradley-style ladder rungs with file-based addresses (I:0/0, O:0/1, B3:0/0, T4:0, C5:0, N7:0), run on our own VSA LX-8/4 PLC. Allen-Bradley is a trademark of its owner; this software is not connected with or endorsed by it.
 - **Simulate**: real-time scan cycle in Rust, following the student's wiring
   (short circuits switch the supply off), with a simulated clock for the
   weekly and yearly timers.

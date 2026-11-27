@@ -1,0 +1,430 @@
+{
+ "format": 3,
+ "family": "ab",
+ "cpu": "c14",
+ "comment": "SCADA with ladder: the level sensor (the knob on I7, 0-10 V) is the analog input I:1.0 (0 to 1000). The program divides it by 10 to get percent in N7:0 (AM1), which the tank, the number and the bar on the screen show. The pump O:0/0 (Q1) is switched on at 20 % or less and off above 80 %; O:0/1 (Q2) lights the high-level alarm from 90 % until the level falls to 85 %. Turn the knob on the Control Panel to change the level.",
+ "language": "lad",
+ "ladder": {
+  "networks": [],
+  "scanMs": 10,
+  "symbols": {}
+ },
+ "fbd": {
+  "blocks": [],
+  "wires": [],
+  "scanMs": 10
+ },
+ "ab": {
+  "rungs": [
+   {
+    "comment": "Level in percent: the analog input I:1.0 (0 to 1000 = 0 to 10 V) divided by 10 goes into N7:0 (AM1).",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "DIV",
+      "args": [
+       "I:1.0",
+       "10",
+       "N7:0"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "Level 20 % or less: latch the pump request B3:0/0.",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "LEQ",
+      "args": [
+       "N7:0",
+       "20"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTL",
+      "args": [
+       "B3:0/0"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "Level above 80 %: unlatch the pump request.",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "GRT",
+      "args": [
+       "N7:0",
+       "80"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTU",
+      "args": [
+       "B3:0/0"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "The pump request drives the pump O:0/0 (Q1).",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "XIC",
+      "args": [
+       "B3:0/0"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTE",
+      "args": [
+       "O:0/0"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "Level 90 % or more: latch the alarm B3:0/1.",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "GEQ",
+      "args": [
+       "N7:0",
+       "90"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTL",
+      "args": [
+       "B3:0/1"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "Level 85 % or less: unlatch the alarm.",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "LEQ",
+      "args": [
+       "N7:0",
+       "85"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTU",
+      "args": [
+       "B3:0/1"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "The alarm bit lights the high-level lamp O:0/1 (Q2).",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "XIC",
+      "args": [
+       "B3:0/1"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTE",
+      "args": [
+       "O:0/1"
+      ]
+     }
+    ]
+   }
+  ],
+  "symbols": {
+   "I:1.0": "Level sensor",
+   "N7:0": "Level %",
+   "B3:0/0": "Pump request",
+   "B3:0/1": "High alarm",
+   "O:0/0": "Fill pump",
+   "O:0/1": "Alarm lamp"
+  },
+  "tags": {}
+ },
+ "panel": {
+  "devices": [
+   {
+    "id": 1,
+    "kind": "pot",
+    "x": 860,
+    "y": 830,
+    "label": "Level sensor",
+    "props": {}
+   },
+   {
+    "id": 2,
+    "kind": "motor",
+    "x": 440,
+    "y": 830,
+    "label": "Fill pump",
+    "props": {}
+   },
+   {
+    "id": 3,
+    "kind": "lamp",
+    "x": 660,
+    "y": 830,
+    "label": "High alarm",
+    "props": {
+     "color": "red"
+    }
+   }
+  ],
+  "wires": [
+   {
+    "from": "d1.p",
+    "to": "icon.I7p",
+    "color": "red",
+    "points": [
+     {
+      "x": 885.2,
+      "y": 1086
+     },
+     {
+      "x": 1520,
+      "y": 1086
+     },
+     {
+      "x": 1520,
+      "y": 260
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d1.n",
+    "to": "icon.I7n",
+    "color": "blue",
+    "points": [
+     {
+      "x": 951,
+      "y": 1095
+     },
+     {
+      "x": 1532,
+      "y": 1095
+     },
+     {
+      "x": 1532,
+      "y": 310
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d1.out",
+    "to": "icon.I7s",
+    "color": "yellow",
+    "points": [
+     {
+      "x": 1016.8,
+      "y": 1104
+     },
+     {
+      "x": 1544,
+      "y": 1104
+     },
+     {
+      "x": 1544,
+      "y": 360
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d2.p",
+    "to": "qcon.Q1p",
+    "color": "red",
+    "points": [
+     {
+      "x": 465.2,
+      "y": 1113
+     },
+     {
+      "x": 90,
+      "y": 1113
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d2.n",
+    "to": "qcon.Q1n",
+    "color": "blue",
+    "points": [
+     {
+      "x": 538,
+      "y": 1122
+     },
+     {
+      "x": 135,
+      "y": 1122
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d2.g",
+    "to": "qcon.Q1g",
+    "color": "earth",
+    "points": [
+     {
+      "x": 610.8,
+      "y": 1131
+     },
+     {
+      "x": 180,
+      "y": 1131
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d3.p",
+    "to": "qcon.Q2p",
+    "color": "red",
+    "points": [
+     {
+      "x": 702,
+      "y": 1140
+     },
+     {
+      "x": 275,
+      "y": 1140
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d3.n",
+    "to": "qcon.Q2n",
+    "color": "blue",
+    "points": [
+     {
+      "x": 758,
+      "y": 1149
+     },
+     {
+      "x": 320,
+      "y": 1149
+     }
+    ],
+    "curved": false
+   }
+  ],
+  "fixedProps": {}
+ },
+ "scada": {
+  "items": [
+   {
+    "id": 1,
+    "kind": "text",
+    "x": 40,
+    "y": 30,
+    "w": 600,
+    "h": 40,
+    "label": "Water tank",
+    "tag": "",
+    "props": {
+     "size": "30"
+    }
+   },
+   {
+    "id": 2,
+    "kind": "tank",
+    "x": 80,
+    "y": 110,
+    "w": 160,
+    "h": 230,
+    "label": "Tank",
+    "tag": "AM1",
+    "props": {
+     "min": "0",
+     "max": "100",
+     "unit": "%"
+    }
+   },
+   {
+    "id": 3,
+    "kind": "number",
+    "x": 300,
+    "y": 120,
+    "w": 170,
+    "h": 74,
+    "label": "Level",
+    "tag": "AM1",
+    "props": {
+     "unit": "%"
+    }
+   },
+   {
+    "id": 4,
+    "kind": "bar",
+    "x": 520,
+    "y": 110,
+    "w": 80,
+    "h": 190,
+    "label": "Level",
+    "tag": "AM1",
+    "props": {
+     "min": "0",
+     "max": "100",
+     "unit": "%"
+    }
+   },
+   {
+    "id": 5,
+    "kind": "motor",
+    "x": 300,
+    "y": 240,
+    "w": 120,
+    "h": 100,
+    "label": "Fill pump",
+    "tag": "Q1",
+    "props": {}
+   },
+   {
+    "id": 6,
+    "kind": "valve",
+    "x": 460,
+    "y": 360,
+    "w": 100,
+    "h": 80,
+    "label": "Inlet valve",
+    "tag": "Q1",
+    "props": {}
+   },
+   {
+    "id": 7,
+    "kind": "lamp",
+    "x": 680,
+    "y": 120,
+    "w": 80,
+    "h": 90,
+    "label": "High alarm",
+    "tag": "Q2",
+    "props": {
+     "color": "red"
+    }
+   }
+  ]
+ }
+}

@@ -90,6 +90,13 @@ interface InputItem {
   mode: ModeSetting | null;
 }
 
+/** How the inputs and outputs are named on the strip (the Allen-Bradley-style family uses I:0/0 ...). */
+export interface StripNames {
+  input(n: number): string;
+  output(n: number): string;
+  analog(n: number): string;
+}
+
 export class SimStrip {
   private inputs: InputItem[] = [];
   private outputs: Array<{ n: number; icon: HTMLElement }> = [];
@@ -103,7 +110,8 @@ export class SimStrip {
   ) {}
 
   /** Shows the strip for this program. `mode` gives the mode of inputs I1 to I4. */
-  start(d: Diagram, mode: (n: number) => ModeSetting): void {
+  start(d: Diagram, mode: (n: number) => ModeSetting, names?: StripNames): void {
+    const nm: StripNames = names ?? { input: (n) => `I${n}`, output: (n) => `Q${n}`, analog: (n) => `AI${n}` };
     const used = (k: string): number[] =>
       [...new Set(d.blocks.filter((b) => b.k === k).map((b) => (b as { n: number }).n))].sort((a, b) => a - b);
     const ins = used("input");
@@ -148,7 +156,7 @@ export class SimStrip {
             : m.mode === "frequency"
               ? `I${n}: frequency, ${m.hz} Hz. It switches by itself. Double-click an input block to change it.`
               : `I${n}: momentary push button (${m.mode}). Hold the mouse button down to press it. Double-click an input block to change it.`;
-      const it = item(gi, `I${n}`, tip, m !== null && m.mode !== "frequency");
+      const it = item(gi, nm.input(n), tip, m !== null && m.mode !== "frequency");
       this.inputs.push({ n, el: it.el, icon: it.icon, mode: m });
       if (m && m.mode === "switch") {
         it.el.addEventListener("click", () => {
@@ -176,7 +184,7 @@ export class SimStrip {
       }
     }
     for (const n of ais) {
-      const it = item(gi, `AI${n}`, `AI${n} (terminal I${n + 6}), set by the device wired on the Control Panel.`, false);
+      const it = item(gi, nm.analog(n), `${nm.analog(n)} (terminal I${n + 6}), set by the device wired on the Control Panel.`, false);
       const text = document.createElement("span");
       text.className = "strip-value";
       it.el.insertBefore(text, it.el.lastChild);
@@ -191,7 +199,7 @@ export class SimStrip {
 
     const go = group("Outputs");
     for (const n of outs) {
-      const it = item(go, `Q${n}`, `Output Q${n}`, false);
+      const it = item(go, nm.output(n), `Output ${nm.output(n)}`, false);
       this.outputs.push({ n, icon: it.icon });
     }
     if (outs.length === 0) {

@@ -1,0 +1,313 @@
+{
+ "format": 3,
+ "family": "ab",
+ "cpu": "c14",
+ "comment": "SCADA with ladder: the slider on the screen sets the wanted temperature in N7:1 (AM2, tenths of a degree: 600 = 60.0 degrees C). The PT100 on I8 is the analog input I:1.1 (also tenths of a degree). The program subtracts the oven temperature from the setting into N7:2; the heater O:0/0 (Q1) switches on when the oven is at least 0.5 degrees below the setting and off when it reaches it. Change the PT100 temperature on the Control Panel to see the heater react.",
+ "language": "lad",
+ "ladder": {
+  "networks": [],
+  "scanMs": 10,
+  "symbols": {}
+ },
+ "fbd": {
+  "blocks": [],
+  "wires": [],
+  "scanMs": 10
+ },
+ "ab": {
+  "rungs": [
+   {
+    "comment": "Difference: wanted temperature N7:1 minus oven temperature I:1.1, into N7:2 (tenths of a degree).",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "SUB",
+      "args": [
+       "N7:1",
+       "I:1.1",
+       "N7:2"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "At least 0.5 degrees (5) below the setting: latch the heater request B3:0/0.",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "GEQ",
+      "args": [
+       "N7:2",
+       "5"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTL",
+      "args": [
+       "B3:0/0"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "Setting reached (difference 0 or less): unlatch the heater request.",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "LEQ",
+      "args": [
+       "N7:2",
+       "0"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTU",
+      "args": [
+       "B3:0/0"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "The heater request drives the heater lamp O:0/0 (Q1).",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "XIC",
+      "args": [
+       "B3:0/0"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTE",
+      "args": [
+       "O:0/0"
+      ]
+     }
+    ]
+   }
+  ],
+  "symbols": {
+   "N7:1": "Wanted temperature",
+   "I:1.1": "Oven (PT100)",
+   "N7:2": "Difference",
+   "B3:0/0": "Heater request",
+   "O:0/0": "Heater"
+  },
+  "tags": {}
+ },
+ "panel": {
+  "devices": [
+   {
+    "id": 1,
+    "kind": "pt100",
+    "x": 860,
+    "y": 830,
+    "label": "Oven sensor",
+    "props": {}
+   },
+   {
+    "id": 2,
+    "kind": "lamp",
+    "x": 440,
+    "y": 830,
+    "label": "Heater",
+    "props": {
+     "color": "amber"
+    }
+   }
+  ],
+  "wires": [
+   {
+    "from": "d1.w",
+    "to": "icon.I8s",
+    "color": "white",
+    "points": [
+     {
+      "x": 1016.8,
+      "y": 1086
+     },
+     {
+      "x": 1520,
+      "y": 1086
+     },
+     {
+      "x": 1520,
+      "y": 180
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d1.r1",
+    "to": "icon.I8n",
+    "color": "red",
+    "points": [
+     {
+      "x": 885.2,
+      "y": 1095
+     },
+     {
+      "x": 1532,
+      "y": 1095
+     },
+     {
+      "x": 1532,
+      "y": 130
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d1.r2",
+    "to": "icon.I7n",
+    "color": "red",
+    "points": [
+     {
+      "x": 951,
+      "y": 1104
+     },
+     {
+      "x": 1544,
+      "y": 1104
+     },
+     {
+      "x": 1544,
+      "y": 310
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d2.p",
+    "to": "qcon.Q1p",
+    "color": "red",
+    "points": [
+     {
+      "x": 482,
+      "y": 1113
+     },
+     {
+      "x": 90,
+      "y": 1113
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d2.n",
+    "to": "qcon.Q1n",
+    "color": "blue",
+    "points": [
+     {
+      "x": 538,
+      "y": 1122
+     },
+     {
+      "x": 135,
+      "y": 1122
+     }
+    ],
+    "curved": false
+   }
+  ],
+  "fixedProps": {}
+ },
+ "scada": {
+  "items": [
+   {
+    "id": 1,
+    "kind": "text",
+    "x": 40,
+    "y": 30,
+    "w": 600,
+    "h": 40,
+    "label": "Oven temperature",
+    "tag": "",
+    "props": {
+     "size": "30"
+    }
+   },
+   {
+    "id": 2,
+    "kind": "slider",
+    "x": 80,
+    "y": 120,
+    "w": 300,
+    "h": 80,
+    "label": "Wanted temperature",
+    "tag": "AM2",
+    "props": {
+     "min": "0",
+     "max": "1000",
+     "scale": "0.1",
+     "decimals": "1",
+     "unit": "°C"
+    }
+   },
+   {
+    "id": 3,
+    "kind": "number",
+    "x": 440,
+    "y": 120,
+    "w": 200,
+    "h": 74,
+    "label": "Wanted",
+    "tag": "AM2",
+    "props": {
+     "scale": "0.1",
+     "decimals": "1",
+     "unit": "°C"
+    }
+   },
+   {
+    "id": 4,
+    "kind": "number",
+    "x": 440,
+    "y": 240,
+    "w": 200,
+    "h": 74,
+    "label": "Oven",
+    "tag": "AI2",
+    "props": {
+     "scale": "0.1",
+     "decimals": "1",
+     "unit": "°C"
+    }
+   },
+   {
+    "id": 5,
+    "kind": "bar",
+    "x": 700,
+    "y": 110,
+    "w": 80,
+    "h": 220,
+    "label": "Oven",
+    "tag": "AI2",
+    "props": {
+     "min": "0",
+     "max": "1000",
+     "scale": "0.1",
+     "decimals": "0",
+     "unit": "°C"
+    }
+   },
+   {
+    "id": 6,
+    "kind": "lamp",
+    "x": 120,
+    "y": 260,
+    "w": 80,
+    "h": 90,
+    "label": "Heater",
+    "tag": "Q1",
+    "props": {
+     "color": "amber"
+    }
+   }
+  ]
+ }
+}

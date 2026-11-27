@@ -7,6 +7,7 @@
 
 use serde::Serialize;
 
+use crate::ab::{self, AbError, Controller, DataView};
 use crate::fbd::{Clock, Diagram, DiagramError, Fbd, Limits, Value};
 use crate::panel::circuit::{Circuit, DevInput, DevKind, Solution};
 use crate::panel::{board_switch, Panel, SwitchSetup};
@@ -56,6 +57,8 @@ pub struct Frame {
     pub markers: Vec<bool>,
     /// Analog markers AM1 to AM16, for the SCADA screen.
     pub analog_markers: Vec<i32>,
+    /// The Allen-Bradley-style controller's data files and power flow.
+    pub ab: Option<DataView>,
 }
 
 impl Frame {
@@ -70,11 +73,97 @@ impl Frame {
             && self.blocks == o.blocks
             && self.markers == o.markers
             && self.analog_markers == o.analog_markers
+            && self.ab.as_ref().map(DataView::without_clock)
+                == o.ab.as_ref().map(DataView::without_clock)
+    }
+}
+
+/// The CPU on the panel: LOGO-style (function blocks) or Allen-Bradley-style (ladder).
+enum Cpu {
+    Fbd(Box<Fbd>),
+    Ab(Box<Controller>),
+}
+
+impl Cpu {
+    fn scan_time(&self) -> f64 {
+        match self {
+            Cpu::Fbd(f) => f.scan_time(),
+            Cpu::Ab(c) => c.scan_time(),
+        }
+    }
+
+    fn scans(&self) -> u64 {
+        match self {
+            Cpu::Fbd(f) => f.scans,
+            Cpu::Ab(c) => c.scans,
+        }
+    }
+
+    fn set_clock(&mut self, clock: Clock) {
+        if let Cpu::Fbd(f) = self {
+            f.set_clock(clock);
+        }
+    }
+
+    /// Marker Mn of the SCADA screen (1 to 27).
+    fn marker(&self, n: usize) -> bool {
+        match self {
+            Cpu::Fbd(f) => f.marker(n),
+            Cpu::Ab(c) => c.marker(n),
+        }
+    }
+
+    fn set_marker(&mut self, n: usize, on: bool) {
+        match self {
+            Cpu::Fbd(f) => f.set_marker(n, on),
+            Cpu::Ab(c) => c.set_marker(n, on),
+        }
+    }
+
+    /// Analog marker AMn of the SCADA screen (1 to 16).
+    fn analog_flag(&self, n: usize) -> i32 {
+        match self {
+            Cpu::Fbd(f) => f.analog_flag(n),
+            Cpu::Ab(c) => c.analog_flag(n),
+        }
+    }
+
+    fn set_analog_flag(&mut self, n: usize, v: i32) {
+        match self {
+            Cpu::Fbd(f) => f.set_analog_flag(n, v),
+            Cpu::Ab(c) => c.set_analog_flag(n, v),
+        }
+    }
+
+    /// One scan with inputs I1 to I8 (I:0/0 to I:0/7) and AI1, AI2
+    /// (I:1.0, I:1.1); returns Q1 to Q4 (O:0/0 to O:0/3).
+    fn scan(&mut self, inputs: [bool; 8], analog: [i32; 2], clock: Clock) -> [bool; 4] {
+        match self {
+            Cpu::Fbd(f) => {
+                for (k, on) in inputs.iter().enumerate() {
+                    f.set_input(k + 1, *on);
+                }
+                f.set_analog_input(1, analog[0]);
+                f.set_analog_input(2, analog[1]);
+                f.set_clock(clock);
+                f.scan(f.scan_time());
+                std::array::from_fn(|k| f.output(k + 1))
+            }
+            Cpu::Ab(c) => {
+                for (k, on) in inputs.iter().enumerate() {
+                    c.set_input(k, *on);
+                }
+                c.set_analog_input(0, analog[0]);
+                c.set_analog_input(1, analog[1]);
+                c.scan(c.scan_time());
+                std::array::from_fn(|k| c.output(k))
+            }
+        }
     }
 }
 
 pub struct Simulator {
-    fbd: Fbd,
+    cpu: Cpu,
     circuit: Circuit,
     board: [SwitchSetup; 4],
     board_act: [bool; 4],
@@ -110,6 +199,21 @@ impl Simulator {
         clock: Clock,
     ) -> Result<Simulator, Vec<DiagramError>> {
         let fbd = Fbd::new(diagram, Limits::default())?;
+        Ok(Self::with_cpu(Cpu::Fbd(Box::new(fbd)), panel, clock))
+    }
+
+    /// Gets an Allen-Bradley-style ladder program ready to run on the panel.
+    /// Fails if the program has mistakes.
+    pub fn new_ab(
+        program: &ab::Program,
+        panel: &Panel,
+        clock: Clock,
+    ) -> Result<Simulator, Vec<AbError>> {
+        let c = Controller::new(program)?;
+        Ok(Self::with_cpu(Cpu::Ab(Box::new(c)), panel, clock))
+    }
+
+    fn with_cpu(cpu: Cpu, panel: &Panel, clock: Clock) -> Simulator {
         let circuit = Circuit::new(panel);
         let ins = circuit
             .devs
@@ -120,7 +224,7 @@ impl Simulator {
             })
             .collect();
         let mut s = Simulator {
-            fbd,
+            cpu,
             circuit,
             board: std::array::from_fn(|k| board_switch(panel, k + 1)),
             board_act: [false; 4],
@@ -135,9 +239,9 @@ impl Simulator {
             clock_ms: 0.0,
             clock_speed: 1.0,
         };
-        s.fbd.set_clock(clock);
+        s.cpu.set_clock(clock);
         s.refresh();
-        Ok(s)
+        s
     }
 
     fn device_index(&self, target: &str) -> Option<usize> {
@@ -184,12 +288,12 @@ impl Simulator {
     /// The SCADA screen switches marker Mn (a marker whose input is not wired
     /// in the program keeps what the screen writes).
     pub fn set_marker(&mut self, n: usize, on: bool) {
-        self.fbd.set_marker(n, on);
+        self.cpu.set_marker(n, on);
     }
 
     /// The SCADA screen sets analog marker AMn (a slider).
     pub fn set_analog_marker(&mut self, n: usize, value: i32) {
-        self.fbd.set_analog_flag(n, value);
+        self.cpu.set_analog_flag(n, value);
     }
 
     /// Sets the slider of a potentiometer (%) or a PT100 (°C).
@@ -237,15 +341,9 @@ impl Simulator {
     /// One scan cycle: read the inputs, work out the program, write the outputs.
     fn scan(&mut self) {
         self.refresh();
-        for (k, on) in self.plc_inputs().iter().enumerate() {
-            self.fbd.set_input(k + 1, *on);
-        }
-        self.fbd.set_analog_input(1, self.sol.analog[0]);
-        self.fbd.set_analog_input(2, self.sol.analog[1]);
-        self.fbd.set_clock(self.clock);
-        self.fbd.scan(self.fbd.scan_time());
-        self.scan_ms_total += self.fbd.scan_time();
-        self.q = std::array::from_fn(|k| self.fbd.output(k + 1));
+        let inputs = self.plc_inputs();
+        self.q = self.cpu.scan(inputs, self.sol.analog, self.clock);
+        self.scan_ms_total += self.cpu.scan_time();
     }
 
     /// Most the simulated clock may run ahead of real time: one hour a second.
@@ -261,7 +359,7 @@ impl Simulator {
         } else {
             1.0
         };
-        self.fbd.set_clock(clock);
+        self.cpu.set_clock(clock);
     }
 
     fn tick_clock(&mut self, ms: f64) {
@@ -296,7 +394,7 @@ impl Simulator {
         self.time_ms += ms;
         self.tick_clock(ms);
         self.pending_ms += ms;
-        let step = self.fbd.scan_time().max(1.0);
+        let step = self.cpu.scan_time().max(1.0);
         let mut n = 0;
         while self.pending_ms >= step {
             self.pending_ms -= step;
@@ -329,7 +427,7 @@ impl Simulator {
             })
             .collect();
         Frame {
-            scans: self.fbd.scans,
+            scans: self.cpu.scans(),
             time_ms: self.time_ms as u64,
             inputs: self.plc_inputs(),
             outputs: self.q,
@@ -337,14 +435,21 @@ impl Simulator {
             switches: std::array::from_fn(|k| self.board_on(k) != self.board[k].nc),
             tripped: self.tripped,
             devices,
-            blocks: self.fbd.live_values(),
+            blocks: match &self.cpu {
+                Cpu::Fbd(f) => f.live_values(),
+                Cpu::Ab(_) => Vec::new(),
+            },
             clock: self.clock,
             markers: (1..=Limits::default().markers as usize)
-                .map(|n| self.fbd.marker(n))
+                .map(|n| self.cpu.marker(n))
                 .collect(),
             analog_markers: (1..=Limits::default().analog_flags as usize)
-                .map(|n| self.fbd.analog_flag(n))
+                .map(|n| self.cpu.analog_flag(n))
                 .collect(),
+            ab: match &self.cpu {
+                Cpu::Ab(c) => Some(c.view()),
+                Cpu::Fbd(_) => None,
+            },
         }
     }
 
