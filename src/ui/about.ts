@@ -24,7 +24,8 @@ function build(info: AppInfo, onError: (msg: string) => void): HTMLDialogElement
       </div>
     </div>
     <div class="about-body">
-      <p>Learn PLC programming: draw the program as a function block diagram, wire field devices to the PLC training panel, build a SCADA operator screen, and simulate it all in real time. Made for students, teachers and hobbyists, and it works fully offline.</p>
+      <p>Learn PLC programming: draw the program as a function block diagram (Siemens PLC Style) or as ladder rungs (Allen Bradley Style), wire field devices to the PLC training panel, build a SCADA operator screen, and simulate it all in real time. Made for students, teachers and hobbyists, and it works fully offline.</p>
+      <p class="muted small">Siemens and Allen Bradley are trademarks of their owners. This software is not connected with or endorsed by them.</p>
       <div class="about-dev">
         <img class="about-logo" src="${logoUrl}" width="88" height="88" alt="Vidyasagar Academy logo" />
         <div>

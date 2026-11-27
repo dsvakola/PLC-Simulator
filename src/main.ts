@@ -2,6 +2,14 @@ import "./styles.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import {
+  abInstructionSet,
+  abRungFromText,
+  abRungToText,
+  checkAb,
+  simStartAb,
+  type AbError,
+  type Family,
+  type InstructionDef,
   checkFbd,
   checkPanel,
   clearRecent,
@@ -29,6 +37,7 @@ import {
   simValue,
   startupProject,
   type Clock,
+  type Diagram,
   type DiagramError,
   type OpenedProject,
   type Prefs,
@@ -50,7 +59,7 @@ import { ScadaEditor } from "./scada/scadaEditor";
 import { editScadaItem } from "./scada/scadaDialogs";
 import { KINDS, thumb as scadaThumb } from "./scada/scadaDraw";
 import { showAbout } from "./ui/about";
-import { ask, askForm } from "./ui/confirm";
+import { ask, askForm, askNumber } from "./ui/confirm";
 import { showHelp } from "./ui/help";
 import { makeDialogsMovable } from "./ui/movable";
 import { SimStrip } from "./ui/simStrip";
@@ -58,6 +67,11 @@ import { closeContextMenu, contextMenuOpen, showContextMenu } from "./ui/context
 import { icons } from "./ui/icons";
 import { buildMenuBar, menuOpen, type MenuDef, type MenuItem } from "./ui/menu";
 import appIconUrl from "./assets/app-icon.svg";
+import { LadderEditor } from "./ladder/ladderEditor";
+import { DataMonitor } from "./ladder/dataMonitor";
+import { refreshTags, resolvedText } from "./ladder/tags";
+import { editTags } from "./ladder/tagsDialog";
+import { buildAbPalette, editInstruction } from "./ladder/ladderUi";
 
 const appWindow = getCurrentWindow();
 
@@ -89,6 +103,11 @@ const state = {
 };
 
 let editor: FbdEditor;
+let ladder: LadderEditor;
+let monitor: DataMonitor;
+let abDefs: InstructionDef[] = [];
+/** The Allen-Bradley-style family is in use. */
+const isAb = (): boolean => state.project?.family === "ab";
 let panelEditor: PanelEditor | null = null;
 let panelShown = false;
 let scadaEditor: ScadaEditor;
@@ -111,7 +130,7 @@ interface ActiveEditor {
   readonly canPaste: boolean;
 }
 const active = (): ActiveEditor =>
-  state.tab === "panel" && panelEditor ? panelEditor : state.tab === "scada" && scadaEditor ? scadaEditor : editor;
+  state.tab === "panel" && panelEditor ? panelEditor : state.tab === "scada" && scadaEditor ? scadaEditor : isAb() ? ladder : editor;
 
 // ---------- Small helpers ----------
 
@@ -135,6 +154,10 @@ const tb = (id: string, icon: string, label: string, title: string, disabled = f
 
 const dtb = (id: string, icon: string, title: string, disabled = false): string =>
   `<button class="tool icon-only" id="${id}" title="${title}" aria-label="${title}"${disabled ? " disabled" : ""}>${icon}</button>`;
+
+/** A text button for the ladder tools. */
+const ltb = (id: string, label: string, title: string): string =>
+  `<button class="tool text-only" id="${id}" title="${title}" aria-label="${label}">${label}</button>`;
 
 const zoomButtons = (p: string): string =>
   `${dtb(`${p}-zoom-in`, icons.zoomIn, "Zoom in (Ctrl + mouse wheel up)")}
@@ -175,16 +198,33 @@ function shell(): void {
           <section class="pane-section">
             <h4>Diagrams</h4>
             <div class="diagram-item" title="The program of this project">${icons.program}<span id="diagram-name">Diagram 1</span><em id="diagram-lang">FBD</em></div>
+            <p class="pane-note" id="family-note"></p>
           </section>
           <section class="pane-section">
             <h4>Instructions</h4>
             <div id="palette" class="palette"></div>
+            <div id="ab-palette" class="palette" hidden></div>
           </section>
         </div>
       </aside>
       <main class="editor" aria-label="Diagram editor">
-        <div class="editor-head">Diagram Editor</div>
-        <div class="diagram-bar" role="toolbar" aria-label="Diagram tools">
+        <div class="editor-head" id="program-head">Diagram Editor</div>
+        <div class="diagram-bar" id="ld-bar" role="toolbar" aria-label="Ladder tools" hidden>
+          ${ltb("ld-new-rung", "New rung", "Add an empty rung below the selected one")}
+          ${ltb("ld-branch", "Branch", "Put a branch (parallel path) around the selected instruction")}
+          ${ltb("ld-path", "Add path", "Add one more parallel path to the selected branch")}
+          <span class="tool-sep"></span>
+          ${ltb("ld-up", "Rung up", "Move the selected rung up")}
+          ${ltb("ld-down", "Rung down", "Move the selected rung down")}
+          ${ltb("ld-rung", "Comment and text…", "The rung's comment, and the rung written as text (XIC I:0/0 OTE O:0/0)")}
+          <span class="tool-sep"></span>
+          ${zoomButtons("lb")}
+          <span class="tool-sep"></span>
+          ${dtb("lb-delete", icons.trash, "Delete the selected instruction, path or rung (Delete)")}
+          <span class="spacer"></span>
+          <span class="hint">Select a rung or an instruction, then click an instruction on the left. Double-click an instruction for its addresses.</span>
+        </div>
+        <div class="diagram-bar" id="fbd-bar" role="toolbar" aria-label="Diagram tools">
           ${dtb("db-select", icons.pointer, "Select and move blocks")}
           <span class="tool-sep"></span>
           ${zoomButtons("db")}
@@ -194,6 +234,8 @@ function shell(): void {
           <span class="hint">Drag blocks from the left. Drag from the end of a pin to another pin to join them. Double-click a block for its settings. Drag a name to move it.</span>
         </div>
         <div class="canvas" id="canvas"></div>
+        <div class="canvas ladder-canvas" id="ladder" hidden aria-label="Ladder rungs"></div>
+        <div id="data-monitor" hidden aria-label="Data monitor"></div>
         <div class="sim-strip" id="sim-bar" hidden aria-label="Inputs and outputs while simulating"></div>
       </main>
     </div>
@@ -250,12 +292,14 @@ function shell(): void {
           </section>
           <section class="pane-section">
             <p class="pane-note">Buttons and switches work on I1 to I4 (the board switches) or on markers M. Sliders set analog markers AM. Lamps, displays and plant symbols show any point.</p>
+            <p class="pane-note" id="scada-ab-note" hidden>Allen-Bradley-style: I1 to I8 are I:0/0 to I:0/7, Q1 to Q4 are O:0/0 to O:0/3, markers M1 to M27 are B3:0/0 to B3:1/10, and analog markers AM1 to AM16 are N7:0 to N7:15.</p>
           </section>
         </div>
       </aside>
     </div>
     <footer class="statusbar">
       <span id="status-text">Ready</span>
+      <span id="status-hint"></span>
       <span class="spacer"></span>
       <span id="status-zoom" title="Zoom (Ctrl + mouse wheel)">100%</span>
       <span id="status-version"></span>
@@ -269,7 +313,28 @@ function renderTitle(): void {
   $("#appbar-project").textContent = `${state.name}${mark}`;
   document.title = `${state.name}${mark} - PLC & SCADA Simulator`;
   appWindow.setTitle(document.title).catch(() => undefined);
-  $("#diagram-lang").textContent = (state.project?.language ?? "fbd").toUpperCase();
+  $("#diagram-lang").textContent = isAb() ? "LAD" : "FBD";
+}
+
+/** Shows the editor, tools and notes of the project's PLC family. */
+function applyFamily(): void {
+  const ab = isAb();
+  $("#canvas").hidden = ab;
+  $("#fbd-bar").hidden = ab;
+  $("#palette").hidden = ab;
+  $("#ladder").hidden = !ab;
+  $("#ld-bar").hidden = !ab;
+  $("#ab-palette").hidden = !ab;
+  $("#scada-ab-note").hidden = !ab;
+  monitor?.show(ab);
+  $("#program-head").textContent = ab ? "Ladder Editor" : "Diagram Editor";
+  $("#diagram-name").textContent = ab ? "Main program" : "Diagram 1";
+  $("#family-note").textContent = ab
+    ? "Allen-Bradley-style PLC (VSA LX-8/4): ladder with file addresses I:0/0, O:0/0, B3, T4, C5, N7."
+    : "LOGO-style PLC (VSA PLC 8/4): function block diagram.";
+  $("#tb-check").title = ab ? "Look for mistakes in the rungs" : "Look for mistakes in the diagram";
+  panelEditor?.setFamily(ab ? "ab" : "logo");
+  renderTitle();
 }
 
 function markDirty(): void {
@@ -313,6 +378,7 @@ function setTab(tab: Tab): void {
   $("#tb-check-panel").hidden = tab !== "panel";
   showHistory();
   $("#status-zoom").textContent = `${state.zoom[tab]}%`;
+  updateHint();
   // The panel is measured when it is first shown, so it can fit the window.
   if (tab === "panel" && !panelShown) {
     panelShown = true;
@@ -331,7 +397,28 @@ function setTab(tab: Tab): void {
 const EDIT_HINT = "Drag from a terminal to another to wire them. Drag a wire to bend it (Shift: 90°), right-click it for more. Double-click a switch I1 to I4 for its settings.";
 const RUN_HINT = "Simulating: click the switches, push buttons and sensors; click a knob or PT100 for its slider.";
 
+/** The hints on the status bar: what the mouse and keys do on the tab in view. */
+function updateHint(): void {
+  const zoom = "Ctrl + mouse wheel: zoom in/out";
+  let hints: string[];
+  if (state.running) {
+    hints = [state.tab === "scada" ? "Click the buttons and switches on the screen" : "Click the switches, push buttons and sensors on the Control Panel", zoom, "F3: stop"];
+  } else if (state.tab === "panel") {
+    hints = ["Drag from a terminal to another to wire", "Drag a wire to bend it (Shift: 90°)", "Right-click a wire for more", zoom, "F3: simulate"];
+  } else if (state.tab === "scada") {
+    hints = ["Drag items from the right onto the screen", zoom, "F3: run the screen"];
+  } else if (isAb()) {
+    hints = ["Click an instruction on the left to add it", "Double-click an instruction to set its address", "Right-click for more", zoom, "F3: simulate"];
+  } else {
+    hints = ["Drag blocks onto the drawing area", "Drag from pin to pin to wire", "Right-click for more", zoom, "F3: simulate"];
+  }
+  const el = $("#status-hint");
+  el.textContent = hints.join("  ·  ");
+  el.title = hints.join("\n");
+}
+
 function showSimButton(): void {
+  updateHint();
   const b = $("#tb-sim");
   b.classList.toggle("on", state.running);
   b.innerHTML = state.running ? `${icons.stop}<span>Stop</span>` : `${icons.run}<span>Simulate</span>`;
@@ -356,6 +443,56 @@ const SCADA_EXAMPLES: Array<[string, string]> = [
   ["temperature-control", "Temperature control"],
 ];
 const SCADA_FILES = import.meta.glob("/examples/scada/*.vsaplc", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+/** Allen-Bradley-style examples: rungs, wiring and comments. */
+const AB_EXAMPLES: Array<[string, string]> = [
+  ["motor-seal-in", "Motor start/stop with seal-in"],
+  ["traffic-light", "Traffic light"],
+  ["bottle-counter", "Bottle counter"],
+  ["tags-motor", "Motor start/stop written with tags"],
+];
+const AB_FILES = import.meta.glob("/examples/ab/*.vsaplc", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+/** Allen Bradley Style SCADA examples: a ladder program, its wiring and an operator screen. */
+const AB_SCADA_EXAMPLES: Array<[string, string]> = [
+  ["motor-start-stop", "Motor start/stop from the screen"],
+  ["tank-level", "Tank level"],
+  ["temperature-control", "Temperature control"],
+];
+const AB_SCADA_FILES = import.meta.glob("/examples/ab-scada/*.vsaplc", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+async function openAbScadaExample(id: string, title: string): Promise<void> {
+  const raw = AB_SCADA_FILES[`/examples/ab-scada/${id}.vsaplc`];
+  if (!raw) return;
+  if (!(await confirmDiscard())) return;
+  await stopSim();
+  try {
+    const project = JSON.parse(raw) as Project;
+    load({ path: null, name: `Example - ${title}`, project });
+    setTab("scada");
+    setStatus(`Example: ${title}. Press F3 to run the screen; the ladder program is on the Program tab.`);
+    await ask(`Example: ${title}`, project.comment, [{ id: "ok", label: "OK", primary: true }]);
+  } catch (e) {
+    showError(errorText(e));
+  }
+}
+
+async function openAbExample(id: string, title: string): Promise<void> {
+  const raw = AB_FILES[`/examples/ab/${id}.vsaplc`];
+  if (!raw) return;
+  if (!(await confirmDiscard())) return;
+  await stopSim();
+  try {
+    const project = JSON.parse(raw) as Project;
+    load({ path: null, name: `Example - ${title}`, project });
+    setTab("program");
+    ladder.fit();
+    setStatus(`Example: ${title}. Press F3 to simulate; the wiring is on the Control Panel tab.`);
+    await ask(`Example: ${title}`, project.comment, [{ id: "ok", label: "OK", primary: true }]);
+  } catch (e) {
+    showError(errorText(e));
+  }
+}
 
 async function openScadaExample(id: string, title: string): Promise<void> {
   const raw = SCADA_FILES[`/examples/scada/${id}.vsaplc`];
@@ -460,7 +597,12 @@ function onFrame(f: SimFrame): void {
   panelEditor?.setSim(f);
   scadaEditor.setSim(f);
   publishScreen();
-  editor.setLive(f.blocks);
+  if (f.ab) {
+    ladder.setLive(f.ab);
+    monitor.setView(f.ab);
+    if (f.ab.warning && f.ab.warning !== lastWarning) showError(f.ab.warning);
+    lastWarning = f.ab.warning;
+  } else editor.setLive(f.blocks);
   strip.update(f);
   const kinds = new Map((panelEditor?.data.devices ?? []).map((d) => [d.id, d.kind]));
   const sounding = (kind: string): boolean => f.devices.some((d) => d.on && kinds.get(d.id) === kind);
@@ -471,12 +613,71 @@ function onFrame(f: SimFrame): void {
   }
 }
 
+/** The tag table: names the program may use in place of addresses. */
+async function showTags(): Promise<void> {
+  if (!isAb() || state.running) return;
+  const tags = await editTags(ladder.program);
+  if (!tags) return;
+  ladder.program.tags = tags;
+  markDirty();
+  await refreshTags(ladder.program);
+  ladder.render();
+  monitor.setProgram(ladder.program);
+  const errors = await checkAb(ladder.program).catch(() => []);
+  const own = errors.filter((e) => e.message.startsWith("Tags:"));
+  if (own.length > 0) showError(own[0]?.message ?? "The tags have a mistake.");
+  else setStatus(`Tags saved (${Object.keys(tags).length}).`);
+}
+
+/** The inputs and outputs the rungs use, in the form the strip under the editor reads. */
+function abStripDiagram(): Diagram {
+  const text = resolvedText(ladder.program).toUpperCase();
+  const blocks: Diagram["blocks"] = [];
+  const base = { x: 0, y: 0, label: "", titleDx: 0, titleDy: 0, labelDx: 0, labelDy: 0 };
+  let id = 1;
+  for (let n = 0; n < 8; n++) if (text.includes(`"I:0/${n}"`) || text.includes(`"I1:0/${n}"`)) blocks.push({ ...base, id: id++, k: "input", n: n + 1 });
+  for (let n = 0; n < 4; n++) if (text.includes(`"O:0/${n}"`) || text.includes(`"O0:0/${n}"`) || text.includes(`"O:0"`)) blocks.push({ ...base, id: id++, k: "output", n: n + 1 });
+  for (let n = 0; n < 2; n++) if (text.includes(`"I:1.${n}`)) blocks.push({ ...base, id: id++, k: "analogInput", n: n + 1 });
+  return { blocks, wires: [], scanMs: 10 };
+}
+
+let lastWarning: string | null = null;
+
 async function startSim(): Promise<void> {
   if (state.running || !state.project || !panelEditor) return;
   const clock = startClock();
   state.running = true;
   state.tripped = false;
   active().cancelDrag();
+  if (isAb()) {
+    try {
+      await simStartAb(ladder.program, panelEditor.data, onFrame);
+    } catch (e) {
+      state.running = false;
+      showSimButton();
+      if (Array.isArray(e)) {
+        const errors = e as AbError[];
+        ladder.setErrors(errors);
+        setTab("program");
+        await report("Simulate", "", errors.map((x) => `${rungName(x.rung)}: ${x.message}`));
+        setStatus("Correct the program first, then press Simulate again.", true);
+      } else {
+        showError(errorText(e));
+      }
+      return;
+    }
+    ladder.setErrors([]);
+    strip.start(abStripDiagram(), (n) => readMode(panelEditor?.fixedProps(`swI${n}`)), {
+      input: (n) => `I:0/${n - 1}`,
+      output: (n) => `O:0/${n - 1}`,
+      analog: (n) => `I:1.${n - 1}`,
+    });
+    if (state.tab === "program" || state.tab === "scada") setTab(state.tab);
+    else setTab("panel");
+    showSimButton();
+    setStatus("RUN: the rungs are running. Use the switches on the Control Panel or the buttons under the rungs.");
+    return;
+  }
   try {
     await simStart(editor.diagram, panelEditor.data, clock, state.simClock.speed, onFrame);
   } catch (e) {
@@ -517,6 +718,9 @@ async function stopSim(reason?: string): Promise<void> {
   scadaEditor.setSim(null);
   publishScreen();
   editor.setLive(null);
+  ladder.setLive(null);
+  monitor.setView(null);
+  lastWarning = null;
   strip.hide();
   showSimButton();
   if (reason) setStatus(reason, true);
@@ -531,13 +735,25 @@ function load(opened: OpenedProject | { path: null; name: string; project: Proje
   state.name = opened.name;
   state.dirty = false;
   opened.project.panel ??= { devices: [], wires: [], fixedProps: {} };
+  opened.project.family ??= "logo";
+  opened.project.ab ??= { rungs: [], symbols: {}, tags: {} };
+  opened.project.ab.tags ??= {};
   editor.setDiagram(opened.project.fbd);
+  ladder.setProgram(opened.project.ab);
+  monitor.setProgram(opened.project.ab, true);
+  void refreshTags(opened.project.ab).then((changed) => {
+    if (changed) {
+      ladder.render();
+      monitor.setProgram(ladder.program);
+    }
+  });
   panelEditor?.setPanel(opened.project.panel);
   opened.project.scada ??= { items: [] };
   scadaEditor.setScada(opened.project.scada);
   if (scadaShown) scadaEditor.fit();
   if (panelEditor && panelShown) panelEditor.fit();
-  renderTitle();
+  applyFamily();
+  setTab(state.tab);
 }
 
 async function refreshRecent(): Promise<void> {
@@ -578,12 +794,31 @@ async function confirmDiscard(): Promise<boolean> {
   return answer === "discard";
 }
 
+/** Asks which PLC family a new project uses. */
+async function askFamily(): Promise<Family | null> {
+  const f = await ask(
+    "New project",
+    "Which PLC will this project use?\n\nSiemens PLC Style: draw the program as a function block diagram (AND, OR, timers ...).\n\nAllen Bradley Style: write the program as ladder rungs with addresses such as I:0/0, O:0/0, T4:0 and C5:0.",
+    [
+      { id: "logo", label: "Siemens PLC Style", primary: true },
+      { id: "ab", label: "Allen Bradley Style" },
+      { id: "cancel", label: "Cancel" },
+    ],
+  );
+  return f === "logo" || f === "ab" ? f : null;
+}
+
 async function doNew(): Promise<void> {
   if (!(await confirmDiscard())) return;
+  const family = await askFamily();
+  if (!family) return;
   await stopSim();
   try {
-    load({ path: null, name: "Untitled project", project: await newProject() });
-    setStatus("New project");
+    const project = await newProject();
+    project.family = family;
+    project.language = family === "ab" ? "lad" : "fbd";
+    load({ path: null, name: "Untitled project", project });
+    setStatus(family === "ab" ? "New Allen-Bradley-style project: click XIC on the left to start the first rung." : "New project");
   } catch (e) {
     showError(errorText(e));
   }
@@ -641,7 +876,19 @@ async function report(title: string, ok: string, lines: string[], warnings: stri
   await ask(title, parts.join("\n\n"), [{ id: "ok", label: "OK", primary: true }]);
 }
 
+const rungName = (n: number): string => `Rung ${String(n).padStart(4, "0")}`;
+
 async function checkProgram(): Promise<void> {
+  if (isAb()) {
+    try {
+      const errors = await checkAb(ladder.program);
+      ladder.setErrors(errors);
+      await report("Check program", "No mistakes found. The rungs are ready for the Control Panel.", errors.map((e) => `${rungName(e.rung)}: ${e.message}`));
+    } catch (e) {
+      showError(errorText(e));
+    }
+    return;
+  }
   try {
     const errors = await checkFbd(editor.diagram);
     editor.setErrors(errors);
@@ -873,6 +1120,105 @@ function showShortcuts(): void {
   d.showModal();
 }
 
+// ---------- The rung editor ----------
+
+function addAbInstruction(op: string): void {
+  if (state.running) {
+    setStatus("Stop the simulation to change the rungs.", true);
+    return;
+  }
+  ladder.insert(ladder.newInstruction(op));
+  const def = ladder.def(op);
+  if (def && def.args.length > 0) void editAbInstruction();
+}
+
+async function editAbInstruction(): Promise<void> {
+  const sel = ladder.selectedInstruction();
+  if (!sel || state.running) return;
+  const def = ladder.def(sel.el.op);
+  if (!def) return;
+  const r = await editInstruction(def, sel.el, (a) => ladder.program.symbols[a.trim().toUpperCase()] ?? "");
+  if (!r) return;
+  ladder.setInstruction(sel.rung, sel.addr, r.args, r.symbol);
+  // Tell at once if an operand is wrong.
+  try {
+    const errors = await checkAb(ladder.program);
+    const rung = ladder.program.rungs[sel.rung];
+    let index = -1;
+    if (rung) {
+      for (let n = 0; n < LadderEditor.elementCount(rung); n++) {
+        if (LadderEditor.addrOf(rung.elements, n)?.join(",") === sel.addr.join(",")) index = n;
+      }
+    }
+    const mine = errors.filter((e) => e.rung === sel.rung && e.element === index);
+    ladder.setErrors(mine);
+    if (mine[0]) showError(`${sel.el.op}: ${mine[0].message}`);
+    else setStatus(`${sel.el.op} ${r.args.join(", ")}`);
+  } catch (e) {
+    showError(errorText(e));
+  }
+}
+
+async function editAbRung(rung: number): Promise<void> {
+  const r = ladder.program.rungs[rung];
+  if (!r || state.running) return;
+  let text = "";
+  try {
+    text = await abRungToText(r.elements);
+  } catch (e) {
+    showError(errorText(e));
+  }
+  for (;;) {
+    const f = await askForm(`${rungName(rung)}`, [
+      { id: "comment", label: "Comment", type: "text", value: r.comment, maxLength: 300, hint: "What this rung does, in your own words." },
+      {
+        id: "text",
+        label: "Rung as text",
+        type: "text",
+        value: text,
+        maxLength: 4000,
+        hint: "BST starts a branch, NXB its next path, BND ends it. Example: XIC I:0/0 BST XIC O:0/0 NXB XIC B3:0/0 BND XIO I:0/1 OTE O:0/0",
+      },
+    ]);
+    if (!f) return;
+    const comment = String(f.comment ?? "");
+    const newText = String(f.text ?? "");
+    if (newText.trim() !== text.trim()) {
+      try {
+        const elements = await abRungFromText(newText);
+        ladder.setRungElements(rung, elements);
+      } catch (e) {
+        await ask("Rung as text", errorText(e), [{ id: "ok", label: "OK", primary: true }]);
+        text = newText;
+        continue;
+      }
+    }
+    if (comment !== r.comment) ladder.setRungComment(rung, comment);
+    return;
+  }
+}
+
+function ladderMenu(x: number, y: number): void {
+  const s = ladder.selection;
+  const off = state.running;
+  const rung = s?.rung ?? -1;
+  showContextMenu(x, y, [
+    { label: "Operands and name…", enabled: !off && s?.kind === "element" && ladder.selectedInstruction() !== null, action: () => void editAbInstruction() },
+    { label: "Branch around it", enabled: !off && s !== null && s.kind !== "leg", action: () => ladder.addBranch() },
+    { label: "Add a path to the branch", enabled: !off && s !== null && s.kind !== "rung", action: () => ladder.addPath() },
+    "-",
+    { label: "Cut", enabled: !off && ladder.canCopy, action: () => ladder.cut() },
+    { label: "Copy", enabled: ladder.canCopy, action: () => ladder.copy() },
+    { label: "Paste", enabled: !off && ladder.canPaste, action: () => ladder.paste() },
+    { label: "Delete", enabled: !off && s !== null, action: () => ladder.deleteSelection() },
+    "-",
+    { label: "New rung below", enabled: !off, action: () => ladder.newRung() },
+    { label: "Rung comment and text…", enabled: !off && rung >= 0, action: () => void editAbRung(rung) },
+    { label: "Move rung up", enabled: !off && rung > 0, action: () => ladder.moveRung(-1) },
+    { label: "Move rung down", enabled: !off && rung >= 0 && rung < ladder.program.rungs.length - 1, action: () => ladder.moveRung(1) },
+  ]);
+}
+
 // ---------- Menus ----------
 
 
@@ -912,8 +1258,16 @@ function menus(): MenuDef[] {
             ).concat([
               "-",
               {
-                label: "SCADA screens",
+                label: "Allen Bradley Style ladder",
+                submenu: () => AB_EXAMPLES.map(([id, title]): MenuItem => ({ label: title, action: () => void openAbExample(id, title) })),
+              },
+              {
+                label: "SCADA screens, Siemens PLC Style",
                 submenu: () => SCADA_EXAMPLES.map(([id, title]): MenuItem => ({ label: title, action: () => void openScadaExample(id, title) })),
+              },
+              {
+                label: "SCADA screens, Allen Bradley Style",
+                submenu: () => AB_SCADA_EXAMPLES.map(([id, title]): MenuItem => ({ label: title, action: () => void openAbScadaExample(id, title) })),
               },
             ]),
         },
@@ -935,7 +1289,7 @@ function menus(): MenuDef[] {
         { label: "Paste", shortcut: "Ctrl+V", enabled: () => !state.running && active().canPaste, action: () => active().paste() },
         { label: "Delete", shortcut: "Del", enabled: () => active().hasSelection, action: () => active().deleteSelection() },
         "-",
-        { label: "Select all", shortcut: "Ctrl+A", enabled: () => state.tab === "program", action: () => editor.selectAll() },
+        { label: "Select all", shortcut: "Ctrl+A", enabled: () => state.tab === "program" && !isAb(), action: () => editor.selectAll() },
       ],
     },
     {
@@ -967,18 +1321,27 @@ function menus(): MenuDef[] {
                 },
               }),
             )
-          : PALETTE.map(
-              (g): MenuItem => ({
-                label: g.title,
-                submenu: () => g.items.map((i): MenuItem => ({ label: i.name, action: () => addItem(i) })),
-              }),
-            ),
+          : isAb()
+            ? [...new Set(abDefs.map((d) => d.group))].map(
+                (g): MenuItem => ({
+                  label: g,
+                  submenu: () =>
+                    abDefs.filter((d) => d.group === g).map((d): MenuItem => ({ label: `${d.op}  ${d.name}`, action: () => addAbInstruction(d.op) })),
+                }),
+              ).concat(["-", { label: "New rung", action: () => ladder.newRung() }, { label: "Branch", action: () => ladder.addBranch() }])
+            : PALETTE.map(
+                (g): MenuItem => ({
+                  label: g.title,
+                  submenu: () => g.items.map((i): MenuItem => ({ label: i.name, action: () => addItem(i) })),
+                }),
+              ),
     },
     {
       label: "PLC",
       items: () => [
         { label: "Check program", action: () => void checkProgram() },
         { label: "Check wiring", action: () => void checkWiring() },
+        { label: "Tags…", enabled: () => isAb() && !state.running, action: () => void showTags() },
         "-",
         { label: "Remove all wires", enabled: () => !state.running && (panelEditor?.wireCount ?? 0) > 0, action: () => panelEditor?.removeAllWires() },
         "-",
@@ -1036,7 +1399,17 @@ function wire(): void {
   $("#sb-zoom-100").addEventListener("click", () => scadaEditor.setZoom(1));
   $("#sb-fit").addEventListener("click", () => scadaEditor.fit());
   $("#sb-delete").addEventListener("click", () => scadaEditor.deleteSelection());
-  for (const p of ["db", "pb"]) {
+  $("#ld-new-rung").addEventListener("click", () => !state.running && ladder.newRung());
+  $("#ld-branch").addEventListener("click", () => !state.running && ladder.addBranch());
+  $("#ld-path").addEventListener("click", () => !state.running && ladder.addPath());
+  $("#ld-up").addEventListener("click", () => !state.running && ladder.moveRung(-1));
+  $("#ld-down").addEventListener("click", () => !state.running && ladder.moveRung(1));
+  $("#ld-rung").addEventListener("click", () => {
+    const r = ladder.selection?.rung;
+    if (r !== undefined) void editAbRung(r);
+    else setStatus("Select a rung first.", true);
+  });
+  for (const p of ["db", "pb", "lb"]) {
     $(`#${p}-zoom-in`).addEventListener("click", () => active().zoomBy(1.25));
     $(`#${p}-zoom-out`).addEventListener("click", () => active().zoomBy(0.8));
     $(`#${p}-zoom-100`).addEventListener("click", () => active().setZoom(1));
@@ -1070,7 +1443,7 @@ function wire(): void {
     else if (ctrl && key === "v" && !typing()) {
       if (!state.running) active().paste();
     } else if (ctrl && key === "a" && !typing()) {
-      if (state.tab === "program") editor.selectAll();
+      if (state.tab === "program" && !isAb()) editor.selectAll();
     } else if (ctrl && key === "0") active().setZoom(1);
     else if (ctrl && (key === "=" || key === "+")) active().zoomBy(1.25);
     else if (ctrl && key === "-") active().zoomBy(0.8);
@@ -1134,6 +1507,35 @@ async function main(): Promise<void> {
     zoom: (percent) => setZoomText("program", percent),
     edit: (id) => void editBlockById(id),
   });
+  ladder = new LadderEditor($("#ladder"), {
+    changed: () => {
+      markDirty();
+      ladder.setErrors([]);
+      monitor.setProgram(ladder.program);
+      if (state.running) void stopSim("The simulation stopped because the program was changed. Press Simulate to run the new program.");
+    },
+    status: setStatus,
+    history: (u, r) => setHistory("program", u, r),
+    zoom: (percent) => setZoomText("program", percent),
+    edit: () => void editAbInstruction(),
+    editRung: (r) => void editAbRung(r),
+    menu: ladderMenu,
+  });
+  monitor = new DataMonitor($("#data-monitor"), {
+    setBit: (n, on) => simMarker(n, on).catch((e: unknown) => showError(errorText(e))),
+    setNumber: (n, current) => {
+      void askNumber(`Change N7:${n - 1}`, `New value of N7:${n - 1}`, current, "-32768 to 32767").then((v) => {
+        if (v !== null) simAnalogMarker(n, v).catch((e: unknown) => showError(errorText(e)));
+      });
+    },
+  });
+  try {
+    abDefs = await abInstructionSet();
+    ladder.setInstructionSet(abDefs);
+    buildAbPalette($("#ab-palette"), abDefs, { add: addAbInstruction });
+  } catch (e) {
+    showError(errorText(e));
+  }
   buildPalette($("#palette"), {
     add: addItem,
     drop: (item, x, y) => {
@@ -1243,7 +1645,7 @@ async function main(): Promise<void> {
   try {
     const info = await getAppInfo();
     state.version = info.version;
-    $("#status-version").textContent = `Version ${info.version}`;
+    $("#status-version").textContent = `Developed by: ${info.organisation} | Version ${info.version}`;
   } catch (e) {
     showError(errorText(e));
   }
@@ -1258,12 +1660,14 @@ async function main(): Promise<void> {
         path: null,
         name: "Untitled project",
         project: {
-          format: 2,
+          format: 3,
+          family: "logo",
           cpu: "c14",
           comment: "",
           language: "fbd",
           ladder: { networks: [], scanMs: 10, symbols: {} },
           fbd: { blocks: [], wires: [], scanMs: 10 },
+          ab: { rungs: [], symbols: {}, tags: {} },
           panel: { devices: [], wires: [], fixedProps: {} },
           scada: { items: [] },
         },

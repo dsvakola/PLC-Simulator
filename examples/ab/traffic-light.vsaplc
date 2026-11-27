@@ -1,0 +1,186 @@
+{
+  "format": 3,
+  "family": "ab",
+  "cpu": "c14",
+  "comment": "Traffic light with three on-delay timers in a chain.\n\nSwitch I1 (input I:0/0) switches the traffic light on. Red (lamp Q1, O:0/0) stays on for 5 s, then green (Q2, O:0/1) for 4 s, then amber (the yellow lamp Q4, O:0/3) for 2 s, and the cycle starts again.\n\nEach timer starts when the one before it is done (.DN). When the last timer T4:2 is done, its XIO contact in rung 0000 opens for one scan; that resets T4:0, which resets T4:1 and T4:2 in turn, and the cycle begins again from red. Watch the ACC values count in the timer boxes while it runs.",
+  "language": "lad",
+  "ladder": {
+    "networks": [],
+    "scanMs": 10,
+    "symbols": {}
+  },
+  "fbd": {
+    "blocks": [],
+    "wires": [],
+    "scanMs": 10
+  },
+  "ab": {
+    "rungs": [
+      {
+        "comment": "Red phase: 5 s (preset 500 x 0.01 s). XIO T4:2.DN restarts the chain at the end of amber.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "I:0/0"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "XIO",
+            "args": [
+              "T4:2.DN"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "TON",
+            "args": [
+              "T4:0",
+              "0.01",
+              "500",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "Green phase: 4 s, starts when red is done.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "T4:0.DN"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "TON",
+            "args": [
+              "T4:1",
+              "0.01",
+              "400",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "Amber phase: 2 s, starts when green is done.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "T4:1.DN"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "TON",
+            "args": [
+              "T4:2",
+              "0.01",
+              "200",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "Red lamp: on while the light is switched on and the red time is not over.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "I:0/0"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "XIO",
+            "args": [
+              "T4:0.DN"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "OTE",
+            "args": [
+              "O:0/0"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "Green lamp: after red, until the green time is over.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "T4:0.DN"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "XIO",
+            "args": [
+              "T4:1.DN"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "OTE",
+            "args": [
+              "O:0/1"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "Amber lamp: after green, until the chain restarts.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "T4:1.DN"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "OTE",
+            "args": [
+              "O:0/3"
+            ]
+          }
+        ]
+      }
+    ],
+    "symbols": {
+      "I:0/0": "Traffic light on",
+      "O:0/0": "Red",
+      "O:0/1": "Green",
+      "O:0/3": "Amber",
+      "T4:0": "Red time",
+      "T4:1": "Green time",
+      "T4:2": "Amber time"
+    }
+  },
+  "panel": {
+    "devices": [],
+    "wires": [],
+    "fixedProps": {
+      "swI1": {
+        "mode": "switch"
+      }
+    }
+  },
+  "scada": {
+    "items": []
+  }
+}

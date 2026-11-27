@@ -1,0 +1,161 @@
+{
+  "format": 3,
+  "family": "ab",
+  "cpu": "c14",
+  "comment": "Motor start/stop with seal-in (holding contact).\n\nSwitch I1 is the green Start push button (normally open) on input I:0/0. Switch I2 is the red Stop push button on I:0/1. The Stop button is wired normally closed, as on every real machine: while nobody presses it, current flows and I:0/1 is ON. Pressing Stop breaks the circuit, so a broken wire also stops the motor (fail-safe).\n\nPress F3, then hold I1 for a moment: the motor starts and keeps running after you let go, because the contact O:0/0 in the branch holds the rung. Hold I2 to stop it.",
+  "language": "lad",
+  "ladder": {
+    "networks": [],
+    "scanMs": 10,
+    "symbols": {}
+  },
+  "fbd": {
+    "blocks": [],
+    "wires": [],
+    "scanMs": 10
+  },
+  "ab": {
+    "rungs": [
+      {
+        "comment": "Start/stop with seal-in. Start (I:0/0) OR the motor's own contact O:0/0 keeps power flowing; the Stop button I:0/1 (normally closed, so ON while not pressed) breaks it.",
+        "elements": [
+          {
+            "k": "branch",
+            "paths": [
+              [
+                {
+                  "k": "ins",
+                  "op": "XIC",
+                  "args": [
+                    "I:0/0"
+                  ]
+                }
+              ],
+              [
+                {
+                  "k": "ins",
+                  "op": "XIC",
+                  "args": [
+                    "O:0/0"
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "I:0/1"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "OTE",
+            "args": [
+              "O:0/0"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "The green lamp shows that the motor is running.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "O:0/0"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "OTE",
+            "args": [
+              "O:0/1"
+            ]
+          }
+        ]
+      }
+    ],
+    "symbols": {
+      "I:0/0": "Start button",
+      "I:0/1": "Stop button (NC)",
+      "O:0/0": "Motor contactor",
+      "O:0/1": "Running lamp"
+    }
+  },
+  "panel": {
+    "devices": [
+      {
+        "id": 1,
+        "kind": "motor",
+        "x": 440,
+        "y": 830,
+        "label": "Motor",
+        "props": {}
+      }
+    ],
+    "wires": [
+      {
+        "from": "d1.p",
+        "to": "qcon.Q1p",
+        "color": "red",
+        "points": [
+          {
+            "x": 465.2,
+            "y": 1086
+          },
+          {
+            "x": 90,
+            "y": 1086
+          }
+        ],
+        "curved": false
+      },
+      {
+        "from": "d1.n",
+        "to": "qcon.Q1n",
+        "color": "blue",
+        "points": [
+          {
+            "x": 538,
+            "y": 1095
+          },
+          {
+            "x": 135,
+            "y": 1095
+          }
+        ],
+        "curved": false
+      },
+      {
+        "from": "d1.g",
+        "to": "qcon.Q1g",
+        "color": "earth",
+        "points": [
+          {
+            "x": 610.8,
+            "y": 1104
+          },
+          {
+            "x": 180,
+            "y": 1104
+          }
+        ],
+        "curved": false
+      }
+    ],
+    "fixedProps": {
+      "swI1": {
+        "mode": "make"
+      },
+      "swI2": {
+        "mode": "break"
+      }
+    }
+  },
+  "scada": {
+    "items": []
+  }
+}

@@ -2,6 +2,7 @@
 //! diagram (FBD) CPU, the control panel and its simulation, the project file
 //! and safe saving.
 
+pub mod ab;
 pub mod fbd;
 pub mod panel;
 pub mod plc;

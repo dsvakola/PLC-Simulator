@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use plc_core::ab::{AbError, Program};
 use plc_core::fbd::{Clock, Diagram, DiagramError};
 use plc_core::panel::Panel;
 use plc_core::sim::{Frame, Simulator};
@@ -53,7 +54,8 @@ fn message(text: String) -> Vec<DiagramError> {
     }]
 }
 
-/// RUN: starts the program on the panel. Fails with the diagram's mistakes.
+/// RUN: starts the function block diagram on the panel. Fails with the
+/// diagram's mistakes.
 #[tauri::command]
 pub fn sim_start(
     state: State<'_, SimState>,
@@ -65,6 +67,34 @@ pub fn sim_start(
 ) -> Result<(), Vec<DiagramError>> {
     let mut sim = Simulator::new(&diagram, &panel, clock)?;
     sim.set_clock(clock, clock_speed);
+    start(&state, sim, on_frame).map_err(message)
+}
+
+/// RUN: starts the Allen-Bradley-style ladder program on the panel. Fails
+/// with the program's mistakes.
+#[tauri::command]
+pub fn sim_start_ab(
+    state: State<'_, SimState>,
+    program: Program,
+    panel: Panel,
+    on_frame: Channel<Frame>,
+) -> Result<(), Vec<AbError>> {
+    let sim = Simulator::new_ab(&program, &panel, Clock::default())?;
+    start(&state, sim, on_frame).map_err(|m| {
+        vec![AbError {
+            rung: 0,
+            element: None,
+            message: m,
+        }]
+    })
+}
+
+/// Runs a simulator on the scan thread, sending pictures to the window.
+fn start(
+    state: &State<'_, SimState>,
+    sim: Simulator,
+    on_frame: Channel<Frame>,
+) -> Result<(), String> {
     let mut slot = lock(&state.0);
     if let Some(old) = slot.take() {
         old.halt();
@@ -105,7 +135,7 @@ pub fn sim_start(
                 }
             }
         })
-        .map_err(|e| message(format!("The simulation could not start: {e}")))?;
+        .map_err(|e| format!("The simulation could not start: {e}"))?;
     *slot = Some(Running {
         sim,
         stop,

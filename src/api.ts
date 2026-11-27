@@ -62,6 +62,94 @@ export interface Ladder {
   symbols: Record<string, string>;
 }
 
+// ---- Allen-Bradley-style ladder program (mirrors plc_core::ab) ----
+
+/** One element of a rung: an instruction with its operands, or a branch of parallel paths. */
+export type AbElement = { k: "ins"; op: string; args: string[] } | { k: "branch"; paths: AbElement[][] };
+
+export interface AbRung {
+  comment: string;
+  elements: AbElement[];
+}
+
+export interface AbProgram {
+  rungs: AbRung[];
+  /** Names for addresses, e.g. "I:0/0" -> "Start button". */
+  symbols: Record<string, string>;
+  /** Tags: a name and what it stands for, an address ("I:0/0") or a type (BOOL, INT, TIMER, COUNTER). */
+  tags: Record<string, string>;
+}
+
+/** One tag of the table with the address it stands for and what is wrong with it, if anything. */
+export interface TagRow {
+  name: string;
+  address: string | null;
+  problem: string | null;
+}
+
+export type ArgKind = "bit" | "outBit" | "timer" | "counter" | "timerOrCounter" | "timeBase" | "constant" | "source" | "dest";
+
+export interface InstructionDef {
+  op: string;
+  group: string;
+  name: string;
+  /** Output instructions stand at the right end of a rung or path. */
+  output: boolean;
+  args: Array<[string, ArgKind]>;
+}
+
+/** A mistake: the rung, and the element counted in reading order over the rung (branches included). */
+export interface AbError {
+  rung: number;
+  element: number | null;
+  message: string;
+}
+
+export interface TimerData {
+  en: boolean;
+  tt: boolean;
+  dn: boolean;
+  pre: number;
+  acc: number;
+  /** Time base in ms. */
+  base: number;
+}
+
+export interface CounterData {
+  cu: boolean;
+  cd: boolean;
+  dn: boolean;
+  ov: boolean;
+  un: boolean;
+  pre: number;
+  acc: number;
+}
+
+/** The data files of the Allen-Bradley-style controller while it runs. */
+export interface AbDataView {
+  /** O:0. */
+  output: number;
+  /** I:0. */
+  input: number;
+  /** I:1.0 and I:1.1. */
+  analog: number[];
+  /** S:0, S:1, S:4. */
+  status: number[];
+  bits: number[];
+  integers: number[];
+  timers: TimerData[];
+  counters: CounterData[];
+  /** Power leaving each element of each rung, in reading order. */
+  flow: boolean[][];
+  warning: string | null;
+}
+
+export const checkAb = (program: AbProgram): Promise<AbError[]> => invoke("check_ab", { program });
+export const abInstructionSet = (): Promise<InstructionDef[]> => invoke("ab_instruction_set");
+export const abTags = (program: AbProgram): Promise<TagRow[]> => invoke("ab_tags", { program });
+export const abRungToText = (elements: AbElement[]): Promise<string> => invoke("ab_rung_to_text", { elements });
+export const abRungFromText = (text: string): Promise<AbElement[]> => invoke("ab_rung_from_text", { text });
+
 // ---- Function block diagram (mirrors plc_core::fbd) ----
 
 export interface WeeklyCam {
@@ -281,6 +369,8 @@ export interface SimFrame {
   markers: boolean[];
   /** Analog markers AM1 to AM16. */
   analogMarkers: number[];
+  /** The Allen-Bradley-style controller's data files (null for the LOGO-style family). */
+  ab: AbDataView | null;
 }
 
 /** RUN. Rejects with the diagram's mistakes (DiagramError[]). */
@@ -288,6 +378,12 @@ export function simStart(diagram: Diagram, panel: Panel, clock: Clock, clockSpee
   const ch = new Channel<SimFrame>();
   ch.onmessage = onFrame;
   return invoke("sim_start", { diagram, panel, clock, clockSpeed, onFrame: ch });
+}
+/** RUN for the Allen-Bradley-style family. Rejects with the program's mistakes (AbError[]). */
+export function simStartAb(program: AbProgram, panel: Panel, onFrame: (f: SimFrame) => void): Promise<void> {
+  const ch = new Channel<SimFrame>();
+  ch.onmessage = onFrame;
+  return invoke("sim_start_ab", { program, panel, onFrame: ch });
 }
 /** Pause: the program and its timers stand still. */
 export const simPause = (paused: boolean): Promise<void> => invoke("sim_pause", { paused });
@@ -301,14 +397,19 @@ export const simValue = (target: string, value: number): Promise<void> => invoke
 
 // ---- Project files ----
 
+/** "logo": LOGO-style, function blocks. "ab": Allen-Bradley-style, ladder. */
+export type Family = "logo" | "ab";
+
 export interface Project {
   format: number;
+  family: Family;
   cpu: string;
   comment: string;
   /** "fbd" or "lad". */
   language: "fbd" | "lad";
   ladder: Ladder;
   fbd: Diagram;
+  ab: AbProgram;
   panel: Panel;
   scada: Scada;
 }

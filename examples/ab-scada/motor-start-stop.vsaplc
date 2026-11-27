@@ -1,0 +1,230 @@
+{
+ "format": 3,
+ "family": "ab",
+ "cpu": "c14",
+ "comment": "SCADA with ladder: the Start and Stop buttons on the SCADA screen are the bits B3:0/0 (M1) and B3:0/1 (M2). Start, or the memory bit B3:0/2 (M3) that keeps itself on, switches the motor on while Stop is not pressed. The motor contactor is O:0/0 (Q1), wired to the Control Panel. Press F3, open the SCADA Screen tab and click Start, then Stop.",
+ "language": "lad",
+ "ladder": {
+  "networks": [],
+  "scanMs": 10,
+  "symbols": {}
+ },
+ "fbd": {
+  "blocks": [],
+  "wires": [],
+  "scanMs": 10
+ },
+ "ab": {
+  "rungs": [
+   {
+    "comment": "Seal-in: Start (screen button M1) or the memory bit B3:0/2 keeps the memory on, unless Stop (M2) is pressed.",
+    "elements": [
+     {
+      "k": "branch",
+      "paths": [
+       [
+        {
+         "k": "ins",
+         "op": "XIC",
+         "args": [
+          "B3:0/0"
+         ]
+        }
+       ],
+       [
+        {
+         "k": "ins",
+         "op": "XIC",
+         "args": [
+          "B3:0/2"
+         ]
+        }
+       ]
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "XIO",
+      "args": [
+       "B3:0/1"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTE",
+      "args": [
+       "B3:0/2"
+      ]
+     }
+    ]
+   },
+   {
+    "comment": "The memory bit drives the motor contactor O:0/0 (Q1) and with it the motor and the conveyor on the screen.",
+    "elements": [
+     {
+      "k": "ins",
+      "op": "XIC",
+      "args": [
+       "B3:0/2"
+      ]
+     },
+     {
+      "k": "ins",
+      "op": "OTE",
+      "args": [
+       "O:0/0"
+      ]
+     }
+    ]
+   }
+  ],
+  "symbols": {
+   "B3:0/0": "Start (screen)",
+   "B3:0/1": "Stop (screen)",
+   "B3:0/2": "Running memory",
+   "O:0/0": "Motor contactor"
+  },
+  "tags": {}
+ },
+ "panel": {
+  "devices": [
+   {
+    "id": 1,
+    "kind": "motor",
+    "x": 440,
+    "y": 830,
+    "label": "Motor",
+    "props": {}
+   }
+  ],
+  "wires": [
+   {
+    "from": "d1.p",
+    "to": "qcon.Q1p",
+    "color": "red",
+    "points": [
+     {
+      "x": 465.2,
+      "y": 1086
+     },
+     {
+      "x": 90,
+      "y": 1086
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d1.n",
+    "to": "qcon.Q1n",
+    "color": "blue",
+    "points": [
+     {
+      "x": 538,
+      "y": 1095
+     },
+     {
+      "x": 135,
+      "y": 1095
+     }
+    ],
+    "curved": false
+   },
+   {
+    "from": "d1.g",
+    "to": "qcon.Q1g",
+    "color": "earth",
+    "points": [
+     {
+      "x": 610.8,
+      "y": 1104
+     },
+     {
+      "x": 180,
+      "y": 1104
+     }
+    ],
+    "curved": false
+   }
+  ],
+  "fixedProps": {}
+ },
+ "scada": {
+  "items": [
+   {
+    "id": 1,
+    "kind": "text",
+    "x": 40,
+    "y": 30,
+    "w": 600,
+    "h": 40,
+    "label": "Pump station - motor control",
+    "tag": "",
+    "props": {
+     "size": "30"
+    }
+   },
+   {
+    "id": 2,
+    "kind": "button",
+    "x": 80,
+    "y": 140,
+    "w": 90,
+    "h": 90,
+    "label": "Start",
+    "tag": "M1",
+    "props": {
+     "color": "green"
+    }
+   },
+   {
+    "id": 3,
+    "kind": "button",
+    "x": 220,
+    "y": 140,
+    "w": 90,
+    "h": 90,
+    "label": "Stop",
+    "tag": "M2",
+    "props": {
+     "color": "red"
+    }
+   },
+   {
+    "id": 4,
+    "kind": "lamp",
+    "x": 380,
+    "y": 140,
+    "w": 80,
+    "h": 90,
+    "label": "Running",
+    "tag": "Q1",
+    "props": {
+     "color": "green"
+    }
+   },
+   {
+    "id": 5,
+    "kind": "motor",
+    "x": 540,
+    "y": 140,
+    "w": 120,
+    "h": 100,
+    "label": "Pump motor",
+    "tag": "Q1",
+    "props": {}
+   },
+   {
+    "id": 6,
+    "kind": "conveyor",
+    "x": 80,
+    "y": 320,
+    "w": 380,
+    "h": 80,
+    "label": "Conveyor",
+    "tag": "Q1",
+    "props": {}
+   }
+  ]
+ }
+}

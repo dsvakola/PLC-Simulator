@@ -10,7 +10,7 @@
 // While the simulation runs nothing can be changed; the switches, push
 // buttons, sensors and knobs are operated with the mouse instead.
 import type { DeviceDef, Panel, PanelError, PanelLayout, PanelWire, PlacedDevice, Point, SimFrame } from "../api";
-import { colorHex, drawBench, drawBoard, drawExtra, drawFixed, screw, WIRE_COLORS } from "./draw";
+import { colorHex, drawBench, drawBoard, drawExtra, drawFixed, screw, setPlcFamily, WIRE_COLORS } from "./draw";
 import { showContextMenu, type CtxEntry } from "../ui/contextMenu";
 
 /** A device that was copied, for Paste. */
@@ -226,6 +226,12 @@ export class PanelEditor {
 
   get simulating(): boolean {
     return this.sim !== null;
+  }
+
+  /** Shows the PLC of the project's family on the board. */
+  setFamily(f: "logo" | "ab"): void {
+    setPlcFamily(f);
+    this.render();
   }
 
   /** Shows a picture from the running simulation, or null when it stops. */

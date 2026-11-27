@@ -1,0 +1,205 @@
+{
+  "format": 3,
+  "family": "ab",
+  "cpu": "c14",
+  "comment": "Bottle counter: six bottles fill one box.\n\nPush button I1 (input I:0/0) is the bottle sensor: press it once for every bottle that passes. The counter C5:0 counts up on each press (it counts the change from OFF to ON, so holding the button counts only once). The red lamp Q1 flashes with each bottle.\n\nFrom 3 bottles the blue lamp Q3 says the box is half full. At 6 bottles the counter is done (C5:0.DN): the 'box full' bit B3:0/0 is latched and the green lamp Q2 lights.\n\nPush button I2 (input I:0/1) is 'new box': it resets the counter, unlatches B3:0/0 and adds one to the number of full boxes in N7:0. The one-shot (ONS) makes sure that one press adds exactly one box.",
+  "language": "lad",
+  "ladder": {
+    "networks": [],
+    "scanMs": 10,
+    "symbols": {}
+  },
+  "fbd": {
+    "blocks": [],
+    "wires": [],
+    "scanMs": 10
+  },
+  "ab": {
+    "rungs": [
+      {
+        "comment": "Count every bottle: CTU adds 1 each time the sensor I:0/0 turns ON.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "I:0/0"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "CTU",
+            "args": [
+              "C5:0",
+              "6",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "The red lamp shows the sensor.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "I:0/0"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "OTE",
+            "args": [
+              "O:0/0"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "Box full: when the counter is done, latch B3:0/0 (it stays ON until it is unlatched).",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "C5:0.DN"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "OTL",
+            "args": [
+              "B3:0/0"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "The green lamp shows 'box full'.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "B3:0/0"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "OTE",
+            "args": [
+              "O:0/1"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "Half full: 3 bottles or more, and not yet full.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "GEQ",
+            "args": [
+              "C5:0.ACC",
+              "3"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "XIO",
+            "args": [
+              "B3:0/0"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "OTE",
+            "args": [
+              "O:0/2"
+            ]
+          }
+        ]
+      },
+      {
+        "comment": "New box: one press resets the counter, unlatches 'box full' and counts one more full box in N7:0.",
+        "elements": [
+          {
+            "k": "ins",
+            "op": "XIC",
+            "args": [
+              "I:0/1"
+            ]
+          },
+          {
+            "k": "ins",
+            "op": "ONS",
+            "args": [
+              "B3:0/1"
+            ]
+          },
+          {
+            "k": "branch",
+            "paths": [
+              [
+                {
+                  "k": "ins",
+                  "op": "RES",
+                  "args": [
+                    "C5:0"
+                  ]
+                }
+              ],
+              [
+                {
+                  "k": "ins",
+                  "op": "OTU",
+                  "args": [
+                    "B3:0/0"
+                  ]
+                }
+              ],
+              [
+                {
+                  "k": "ins",
+                  "op": "ADD",
+                  "args": [
+                    "N7:0",
+                    "1",
+                    "N7:0"
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "symbols": {
+      "I:0/0": "Bottle sensor",
+      "I:0/1": "New box",
+      "O:0/0": "Sensor lamp",
+      "O:0/1": "Box full lamp",
+      "O:0/2": "Half full lamp",
+      "B3:0/0": "Box full",
+      "B3:0/1": "New box one-shot",
+      "C5:0": "Bottle count",
+      "N7:0": "Full boxes"
+    }
+  },
+  "panel": {
+    "devices": [],
+    "wires": [],
+    "fixedProps": {
+      "swI1": {
+        "mode": "make"
+      },
+      "swI2": {
+        "mode": "make"
+      }
+    }
+  },
+  "scada": {
+    "items": []
+  }
+}

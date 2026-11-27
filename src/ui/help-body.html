@@ -14,6 +14,7 @@
 <ul>
   <li><strong>Program</strong> tab: draw your program as a function block diagram (FBD). Drag blocks from the left and join their pins.</li>
   <li><strong>Control Panel</strong> tab: the academy's PLC training panel, with the field devices you add and the wires you draw.</li>
+  <li><strong>Status bar</strong> at the bottom: messages and hints for the tab you are on (for example <em>Ctrl + mouse wheel: zoom in/out</em>), the zoom, and on the right who developed the program and its version.</li>
 </ul>
 
 <h2>Drawing the program</h2>
@@ -73,7 +74,7 @@
   <li><strong>Number display</strong>, <strong>Bar graph</strong>, <strong>Tank</strong>: show an analog point (AI1, AI2 or AM). "Show the value times" scales it, for example 0.01 shows AI1 in volts and 0.1 shows a PT100 in °C.</li>
   <li><strong>Text</strong>: a title or a note.</li>
 </ul>
-<p><strong>Check screen</strong> finds items that are not linked, or linked to a point they cannot use. Press <kbd>F3</kbd> to run the screen with the program. <strong>File &gt; Examples &gt; SCADA screens</strong> has ready examples.</p>
+<p><strong>Check screen</strong> finds items that are not linked, or linked to a point they cannot use. Press <kbd>F3</kbd> to run the screen with the program. <strong>File &gt; Examples &gt; SCADA screens, Siemens PLC Style</strong> and <strong>SCADA screens, Allen Bradley Style</strong> have ready examples.</p>
 
 <h2>SCADA screen on another PC</h2>
 <p>Another PC on the same network can show the SCADA screen and use its buttons, switches and sliders, in its web browser, with nothing to install:</p>
@@ -83,6 +84,44 @@
   <li>Press <kbd>F3</kbd> on this PC. The other PC shows the screen live.</li>
 </ol>
 <p>Switch it off again in the same menu. Only PCs that know the code can connect, and nothing is sent to the internet.</p>
+
+<h2>Allen Bradley Style ladder (VSA LX-8/4 PLC)</h2>
+<p>When you start a project with <strong>File &gt; New</strong>, choose <strong>Siemens PLC Style</strong> (function blocks, as above) or <strong>Allen Bradley Style</strong>. An Allen Bradley Style project runs on the VSA LX-8/4 PLC: 8 digital inputs, 4 relay outputs and 2 analog inputs. You write its program as ladder rungs, and the Control Panel shows this PLC instead of the LOGO-style one.</p>
+<h3>Addresses</h3>
+<table>
+  <tr><td><code>I:0/0</code> to <code>I:0/7</code></td><td>The inputs, wired on the Control Panel as I1 to I8</td></tr>
+  <tr><td><code>O:0/0</code> to <code>O:0/3</code></td><td>The relay outputs Q1 to Q4</td></tr>
+  <tr><td><code>I:1.0</code>, <code>I:1.1</code></td><td>The analog inputs, 0 to 1000 for 0 to 10 V</td></tr>
+  <tr><td><code>B3:0/0</code> to <code>B3:15/15</code></td><td>Internal bits (<code>B3/0</code> to <code>B3/255</code> also works)</td></tr>
+  <tr><td><code>T4:0</code> to <code>T4:39</code></td><td>Timers, with the bits <code>.EN</code> <code>.TT</code> <code>.DN</code> and the words <code>.PRE</code> <code>.ACC</code></td></tr>
+  <tr><td><code>C5:0</code> to <code>C5:39</code></td><td>Counters, with <code>.CU</code> <code>.CD</code> <code>.DN</code> <code>.OV</code> <code>.UN</code> <code>.PRE</code> <code>.ACC</code></td></tr>
+  <tr><td><code>N7:0</code> to <code>N7:99</code></td><td>Whole numbers from -32768 to 32767</td></tr>
+  <tr><td><code>S:1/15</code>, <code>S:0</code>, <code>S:4</code></td><td>First scan bit; math flags (carry, overflow, zero, sign); a clock word that counts every 10 ms</td></tr>
+</table>
+<h3>Writing rungs</h3>
+<ul>
+  <li>Click a rung or an instruction, then click an instruction in the list on the left: it goes after the selection. Outputs (OTE, OTL, OTU, timers, counters, math) always sit at the right end of the rung.</li>
+  <li>Double-click an instruction to set its addresses and give the first address your own name, for example <em>Start button</em>. The name is shown above it on every rung.</li>
+  <li><strong>Branch</strong> puts a parallel path around the selected instruction; <strong>Add path</strong> adds one more path to a branch. A seal-in contact is a branch around the start button.</li>
+  <li><strong>Comment and text...</strong> lets you write a rung comment, or type the whole rung as text, for example <code>XIC I:0/0 BST XIC O:0/0 NXB XIC B3:0/0 BND XIO I:0/1 OTE O:0/0</code>.</li>
+  <li><kbd>Ctrl+Z</kbd>, <kbd>Ctrl+Y</kbd>, cut, copy, paste and <kbd>Delete</kbd> work on rungs and instructions. Right-click for a menu.</li>
+  <li><strong>Check program</strong> marks every mistake in red, with a plain explanation.</li>
+</ul>
+<h3>Tags</h3>
+<p>A tag is your own name for an address: <code>Start</code> instead of <code>I:0/0</code>. Open <strong>PLC &gt; Tags...</strong> and write one tag per line, as <code>Name = address</code> or <code>Name = type</code>. The types are <code>BOOL</code> (a bit), <code>INT</code> (a number), <code>TIMER</code> and <code>COUNTER</code>; the controller then picks a free place for it. Type the tag name wherever an instruction asks for an address, and add <code>.DN</code>, <code>.ACC</code> and so on for timers and counters, for example <code>Delay.DN</code>. The dialog shows the address of every tag as you type and explains mistakes.</p>
+<p>These tags are built in and need no table: <code>DI_00</code> to <code>DI_07</code> (the inputs <code>I:0/0</code> to <code>I:0/7</code>), <code>DO_00</code> to <code>DO_03</code> (the outputs <code>O:0/0</code> to <code>O:0/3</code>) and <code>AI_00</code>, <code>AI_01</code> (the analog inputs <code>I:1.0</code>, <code>I:1.1</code>). They also work with the prefix <code>_IO_EM_</code>, for example <code>_IO_EM_DI_00</code>. Names are not case sensitive. File &gt; Examples &gt; Allen Bradley Style ladder has a motor written with tags.</p>
+<h3>Instructions</h3>
+<ul>
+  <li>Bit: XIC, XIO, OTE, OTL, OTU, ONS</li>
+  <li>Timer: TON, TOF, RTO, with a time base of 0.001 s, 0.01 s or 1.0 s (preset 500 at 0.01 s is 5 seconds)</li>
+  <li>Counter: CTU, CTD, RES</li>
+  <li>Compare: EQU, NEQ, LES, LEQ, GRT, GEQ, LIM</li>
+  <li>Math: ADD, SUB, MUL, DIV, MOV, CLR</li>
+</ul>
+<h3>Data monitor</h3>
+<p>Under the rungs, the <strong>Data monitor</strong> lists the values of the program while it runs. Choose <strong>Timers T4</strong>, <strong>Counters C5</strong>, <strong>Bits B3</strong>, <strong>Numbers N7</strong> or <strong>Inputs and outputs</strong>. It shows only what the program uses; tick <strong>Show all</strong> to list everything. While the simulation runs, click a bit from <code>B3/0</code> to <code>B3/26</code> to change it, or click a value from <code>N7:0</code> to <code>N7:15</code> to type a new number. Click the title to hide or show the monitor.</p>
+<p>While the simulation runs, the wires that carry power turn green, true contacts are highlighted and timer and counter boxes show their values live. On the SCADA Screen, the points M1 to M27 are the bits <code>B3/0</code> to <code>B3/26</code>, and AM1 to AM16 are the words <code>N7:0</code> to <code>N7:15</code>. Ready programs are under <strong>File &gt; Examples &gt; Allen Bradley Style ladder</strong>, and ladder programs with a SCADA screen under <strong>SCADA screens, Allen Bradley Style</strong>.</p>
+<p class="note">Siemens and Allen Bradley are trademarks of their owners. This software is not connected with or endorsed by them. "Siemens PLC Style" and "Allen Bradley Style" only name the two ways of programming this software teaches.</p>
 
 <h2>Examples</h2>
 <p>Every instruction in the list on the left has a ready example with its wiring on the Control Panel: <strong>File &gt; Examples</strong>, or right-click an instruction and choose <strong>Open the example</strong>. Each example opens as a new project; press <kbd>F3</kbd> to try it.</p>
@@ -100,4 +139,4 @@
 </table>
 
 <h2>Contact</h2>
-<p>PLC &amp; SCADA Simulator is developed by Prof. Dattaraj S. Vidyasagar and Prof. Yash D. Vidyasagar for Vidyasagar Academy. Questions and ideas are welcome at <a href="#" data-link="email">softinquiry@vsa.edu.in</a>. More software: <a href="#" data-link="website">vsa.edu.in/software</a> and <a href="#" data-link="software">github.com/dsvakola/software</a>. The source code of PLC &amp; SCADA Simulator: <a href="#" data-link="source">github.com/dsvakola/PLC-Simulator</a>. Privacy policy: <a href="#" data-link="privacy">github.com/dsvakola/PLC-Simulator/blob/main/privacy-policy.md</a>.</p>
+<p>PLC &amp; SCADA Simulator is developed by Prof. Dattaraj S. Vidyasagar and Prof. Yash D. Vidyasagar for Vidyasagar Academy. Questions and ideas are welcome at <a href="#" data-link="email">softinquiry@vsa.edu.in</a>. More software: <a href="#" data-link="website">vsa.edu.in</a> and <a href="#" data-link="software">github.com/dsvakola/software</a>. The source code of PLC &amp; SCADA Simulator: <a href="#" data-link="source">github.com/dsvakola/PLC-Simulator</a>. Privacy policy: <a href="#" data-link="privacy">github.com/dsvakola/PLC-Simulator/blob/main/privacy-policy.md</a>.</p>

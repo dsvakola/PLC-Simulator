@@ -123,7 +123,7 @@ function plcModule(w: number, h: number, sim: SimView): string {
     text("ESC", kx + 28, ky + 137, 15, "#e1e7ee", 700) +
     `<rect x="${kx + 80}" y="${ky + 116}" width="56" height="30" rx="4" fill="#2b7a3d" stroke="#151a20"/>` +
     text("OK", kx + 108, ky + 137, 15, "#ffffff", 700) +
-    text("VRA PLC 8/4", kx - 6, 288, 22, "#ffffff", 800, "start") +
+    text("VSA PLC 8/4", kx - 6, 288, 22, "#ffffff", 800, "start") +
     text("8 DI · 4 relay DO · 24 V DC", kx - 6, 308, 13, "#e1e7ee", 600, "start");
   // Relay outputs along the bottom: two terminals each, and a light.
   for (let q = 0; q < 4; q++) {
@@ -134,6 +134,129 @@ function plcModule(w: number, h: number, sim: SimView): string {
   }
   return s;
 }
+/** Which PLC sits on the board: the LOGO-style module or the Allen-Bradley-style one. */
+let plcFamily: "logo" | "ab" = "logo";
+export function setPlcFamily(f: "logo" | "ab"): void {
+  plcFamily = f;
+}
+
+/** Our own Allen-Bradley-style controller, the VSA LX-8/4 PLC, drawn as a
+ *  compact light grey brick: green screw strips for the inputs along the top
+ *  and the relay outputs along the bottom, a status window on the left and
+ *  two plug-in bays on the right (the second one holds a small display). */
+function abModule(w: number, h: number, sim: SimView): string {
+  const run = sim !== null && !sim.tripped;
+  const fault = sim?.tripped ?? false;
+  const mono = ' font-family="Consolas, monospace"';
+  const EDGE = "#9aa1a9";
+  const DARK = "#3a4048";
+  const GREEN = "#2f9a52";
+  const lamp = (x: number, y: number, on: boolean, c: string): string =>
+    (on ? `<rect x="${x - 4}" y="${y - 4}" width="20" height="16" rx="5" fill="${c}" opacity="0.35"/>` : "") +
+    `<rect x="${x}" y="${y}" width="12" height="8" rx="1.5" fill="${on ? c : "#5d646d"}" stroke="#2b3036" stroke-width="0.8"/>`;
+  const ear = (x: number, y: number, ew: number, eh: number): string =>
+    `<rect x="${x}" y="${y}" width="${ew}" height="${eh}" rx="6" fill="#d3d7db" stroke="${EDGE}" stroke-width="1.5"/>` +
+    `<circle cx="${x + ew / 2}" cy="${y + eh / 2}" r="${Math.min(ew, eh) * 0.22}" fill="#8d949c"/>`;
+  /** A green plug-in screw strip with a printed label row. */
+  const strip = (y: number, labels: string[], labelAbove: boolean): string => {
+    const x0 = 22;
+    const x1 = w - 22;
+    const pitch = (x1 - x0) / labels.length;
+    const ly = labelAbove ? y : y + 50;
+    let g =
+      `<rect x="${x0 - 6}" y="${y - 4}" width="${x1 - x0 + 12}" height="76" rx="5" fill="#c6cbd0" stroke="${EDGE}" stroke-width="1.2"/>` +
+      `<rect x="${x0}" y="${ly}" width="${x1 - x0}" height="18" rx="2" fill="${DARK}"/>` +
+      `<rect x="${x0}" y="${labelAbove ? y + 20 : y}" width="${x1 - x0}" height="48" rx="3" fill="${GREEN}" stroke="#1f6b39" stroke-width="1.2"/>` +
+      `<rect x="${x0}" y="${labelAbove ? y + 20 : y}" width="${x1 - x0}" height="8" rx="3" fill="#4fbf74" opacity="0.6"/>`;
+    labels.forEach((t, i) => {
+      const cx = x0 + pitch * (i + 0.5);
+      const sy = labelAbove ? y + 46 : y + 26;
+      if (i > 0) g += `<line x1="${x0 + pitch * i}" y1="${labelAbove ? y + 22 : y + 2}" x2="${x0 + pitch * i}" y2="${labelAbove ? y + 66 : y + 46}" stroke="#1f6b39" stroke-width="1.2"/>`;
+      g += screw(cx, sy, 12) + text(t, cx, ly + 13, 11, "#ffffff", 700);
+    });
+    return g;
+  };
+
+  // Case, mounting ears and DIN clip.
+  let s =
+    `<defs><linearGradient id="lxCase" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef0f2"/><stop offset="1" stop-color="#d9dde1"/></linearGradient>` +
+    `<linearGradient id="lxBay" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9ecef"/><stop offset="1" stop-color="#cfd4d9"/></linearGradient></defs>` +
+    ear(36, 0, 44, 30) + ear(w - 80, 0, 44, 30) + ear(60, h - 26, 36, 26) + ear(w - 96, h - 26, 36, 26) +
+    `<rect x="${w / 2 - 22}" y="${h - 18}" width="44" height="18" rx="4" fill="#c4c9ce" stroke="${EDGE}" stroke-width="1.2"/>` +
+    `<rect x="4" y="16" width="${w - 8}" height="${h - 34}" rx="10" fill="url(#lxCase)" stroke="#7d858e" stroke-width="2"/>`;
+
+  // Inputs along the top, relay outputs along the bottom.
+  s += strip(24, ["+24V", "COM", "I-0", "I-1", "I-2", "I-3", "I-4", "I-5", "I-6", "I-7", "AI-0", "AI-1"], true);
+  s += strip(h - 98, ["+DC", "−DC", "CM0", "O-0", "CM1", "O-1", "CM2", "O-2", "CM3", "O-3"], false);
+
+  // Left panel: status window, name and rating label.
+  const px = 18;
+  const py = 108;
+  const pw = 168;
+  s += `<rect x="${px}" y="${py}" width="${pw}" height="206" rx="5" fill="#f3f4f6" stroke="${EDGE}" stroke-width="1.4"/>`;
+  s += `<rect x="${px + 8}" y="${py + 8}" width="${pw - 16}" height="100" rx="3" fill="#e8ebee" stroke="#b5bcc3" stroke-width="1"/>`;
+  for (let i = 0; i < 8; i++) {
+    const x = px + 40 + i * 15;
+    s += text(String(i), x + 6, py + 24, 10, "#4a525c", 700) + lamp(x, py + 29, sim !== null && (sim.inputs[i] ?? false), "#ffb300");
+  }
+  s += text("IN", px + 14, py + 37, 10, "#4a525c", 800, "start");
+  for (let q = 0; q < 4; q++) {
+    const x = px + 40 + q * 15;
+    s += text(String(q), x + 6, py + 56, 10, "#4a525c", 700) + lamp(x, py + 61, sim !== null && !fault && (sim.outputs[q] ?? false), "#ffb300");
+  }
+  s += text("OUT", px + 14, py + 69, 10, "#4a525c", 800, "start");
+  const status: Array<[string, boolean, string]> = [
+    ["POWER", sim === null || !fault, "#43d17a"],
+    ["RUN", run, "#43d17a"],
+    ["FAULT", fault, "#ff4a3d"],
+    ["FORCE", false, "#ffb300"],
+  ];
+  status.forEach(([name, on, c], k) => {
+    const x = px + 14 + (k % 2) * 74;
+    const y = py + 80 + Math.floor(k / 2) * 14;
+    s += lamp(x, y, on, c) + text(name, x + 17, y + 8, 9, "#4a525c", 800, "start");
+  });
+  // Our badge and the model name.
+  s +=
+    `<circle cx="${px + 24}" cy="${py + 132}" r="15" fill="${NAVY}"/>` +
+    text("VSA", px + 24, py + 136, 10, "#ffffff", 800) +
+    text("VSA", px + 46, py + 128, 15, NAVY, 800, "start") +
+    text("LX-8/4 PLC", px + 46, py + 145, 15, INK, 800, "start") +
+    text("8 DI · 4 relay DO · 2 AI", px + pw / 2, py + 170, 10.5, "#4a525c", 600) +
+    `<rect x="${px + 10}" y="${py + 178}" width="${pw - 20}" height="20" rx="2" fill="#ffffff" stroke="#8d949c" stroke-width="1"/>` +
+    text("24 V DC · Ethernet LAN", px + pw / 2, py + 192, 10, INK, 700);
+
+  // Two plug-in bays. The first is a blank cover, the second a display.
+  const bay = (x: number): string =>
+    `<rect x="${x}" y="${py}" width="142" height="206" rx="6" fill="url(#lxBay)" stroke="#8a929b" stroke-width="1.6"/>` +
+    `<rect x="${x + 5}" y="${py + 5}" width="132" height="196" rx="4" fill="none" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1.5"/>` +
+    `<circle cx="${x + 126}" cy="${py + 16}" r="6.5" fill="#2b3036"/><circle cx="${x + 16}" cy="${py + 190}" r="6.5" fill="#2b3036"/>`;
+  const b1 = 196;
+  const b2 = 346;
+  s += bay(b1) + bay(b2);
+  s += text("VSA", b1 + 14, py + 22, 12, "#9aa1a9", 800, "start") + text("PLUG-IN 1", b1 + 71, py + 186, 10, "#9aa1a9", 700);
+  // The display plug-in.
+  const dx = b2 + 12;
+  const dy = py + 34;
+  s +=
+    text("VSA", b2 + 14, py + 22, 12, "#9aa1a9", 800, "start") +
+    `<rect x="${dx}" y="${dy}" width="118" height="104" rx="4" fill="${DARK}"/>` +
+    `<rect x="${dx + 5}" y="${dy + 5}" width="108" height="94" rx="2" fill="${run ? "#0f2a3a" : "#16222b"}"/>`;
+  if (sim) {
+    const v = (n: number): string => (n / 100).toFixed(2);
+    s +=
+      text(fault ? "FAULT" : "RUN", dx + 11, dy + 25, 15, fault ? "#ff8a80" : "#7fe0ff", 800, "start", mono) +
+      text(`scan ${sim.scans}`, dx + 11, dy + 43, 10.5, "#7fe0ff", 600, "start", mono) +
+      text(`O:0 ${sim.outputs.map((x) => (x ? "1" : "0")).reverse().join("")}`, dx + 11, dy + 60, 11, "#7fe0ff", 700, "start", mono) +
+      text(`AI0 ${v(sim.analog[0] ?? 0)}V`, dx + 11, dy + 76, 10.5, "#7fe0ff", 600, "start", mono) +
+      text(`AI1 ${v(sim.analog[1] ?? 0)}V`, dx + 11, dy + 91, 10.5, "#7fe0ff", 600, "start", mono);
+  } else {
+    s += text("PROG", dx + 11, dy + 27, 15, "#ffd54f", 800, "start", mono) + text("Press", dx + 11, dy + 52, 11, "#b0bec5", 600, "start", mono) + text("Simulate", dx + 11, dy + 68, 11, "#b0bec5", 600, "start", mono) + text("to go to RUN", dx + 11, dy + 84, 11, "#b0bec5", 600, "start", mono);
+  }
+  s += text("DISPLAY", b2 + 71, py + 186, 10, "#9aa1a9", 700);
+  return s;
+}
+
 /** A device of the board itself. `props` are its settings. */
 export function drawFixed(f: FixedDevice, props: Record<string, string>, sim: SimView): string {
   const { w, h } = f;
@@ -180,7 +303,7 @@ export function drawFixed(f: FixedDevice, props: Record<string, string>, sim: Si
       return s;
     }
     case "plc":
-      return plcModule(w, h, sim);
+      return plcFamily === "ab" ? abModule(w, h, sim) : plcModule(w, h, sim);
     default:
       return `<rect x="0" y="0" width="${w}" height="${h}" fill="#ddd"/>`;
   }

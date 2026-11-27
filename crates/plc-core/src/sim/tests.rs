@@ -390,3 +390,42 @@ fn the_simulated_clock_can_run_faster() {
     s.advance(1000.0);
     assert_eq!(s.frame().clock.minute, 60, "at most one hour a second");
 }
+
+#[test]
+fn allen_bradley_style_controller_runs_on_the_panel() {
+    let rung = |t: &str| crate::ab::Rung {
+        comment: String::new(),
+        elements: crate::ab::rung_from_text(t).expect("rung"),
+    };
+    let program = crate::ab::Program {
+        rungs: vec![
+            rung("XIC I:0/0 TON T4:0 0.01 10 0"),
+            rung("XIC T4:0.DN OTE O:0/2"),
+            rung("XIC B3:0/0 OTE O:0/3"),
+            rung("MOV I:1.0 N7:1"),
+        ],
+        symbols: BTreeMap::new(),
+        tags: BTreeMap::new(),
+    };
+    let mut s = Simulator::new_ab(&program, &Panel::default(), Clock::default()).expect("valid");
+    s.press("swI1", true);
+    s.advance(50.0);
+    assert!(!s.frame().outputs[2], "timer still running");
+    s.advance(100.0);
+    let f = s.frame();
+    assert!(f.inputs[0] && f.outputs[2], "I1 is I:0/0, Q3 is O:0/2");
+    let v = f.ab.expect("data files");
+    assert!(v.timers[0].dn);
+    assert!(f.blocks.is_empty());
+    // The SCADA screen writes M1, which is B3:0/0.
+    s.set_marker(1, true);
+    s.advance(20.0);
+    assert!(s.frame().outputs[3]);
+    // A program with a mistake does not run.
+    let bad = crate::ab::Program {
+        rungs: vec![rung("XIC I:0/0 OTE O:0/9")],
+        symbols: BTreeMap::new(),
+        tags: BTreeMap::new(),
+    };
+    assert!(Simulator::new_ab(&bad, &Panel::default(), Clock::default()).is_err());
+}
