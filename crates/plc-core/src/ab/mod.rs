@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 pub use address::{parse_bit, parse_word, Bit, Word};
 pub use tags::{
     address_of as tag_address, builtin as builtin_tag, name_problem as tag_name_problem,
+    rows as tag_rows, TagRow,
 };
 pub use text::{rung_from_text, rung_to_text};
 
