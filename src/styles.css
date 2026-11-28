@@ -104,7 +104,18 @@ kbd,
 #app {
   height: 100%;
   display: grid;
+  /* One column exactly as wide as the window, whatever the bars hold: a
+     plain "auto" column grows to the widest bar and pushes the right pane
+     out of sight at larger display scalings. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 38px 46px 34px minmax(0, 1fr) 26px;
+}
+
+.workbench,
+.editor,
+.toolbar,
+.statusbar {
+  min-width: 0;
 }
 
 .spacer {
