@@ -47,6 +47,10 @@ call pnpm tauri build
 if errorlevel 1 goto :fail
 
 if not exist Release mkdir Release
+rem Release keeps only this version: remove every older installer, portable
+rem folder and MSIX package first.
+for /d %%d in (Release\*) do rmdir /s /q "%%d"
+del /q "Release\*.exe" "Release\*.msix" 2>nul
 rem The portable program is a folder: the EXE with its licence and notice files.
 set "PORTABLE=Release\PLC & SCADA Simulator %VERSION% Portable"
 if not exist "%PORTABLE%" mkdir "%PORTABLE%"

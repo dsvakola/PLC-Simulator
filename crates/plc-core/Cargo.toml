@@ -1,6 +1,6 @@
 [package]
 name = "plc-core"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "PLC engine, control panel, SCADA screen and project files for PLC & SCADA Simulator"

@@ -48,6 +48,7 @@ powershell -NoProfile -Command "$x=[xml](Get-Content -Raw 'target\msix\priconfig
 "%SDK%\makepri.exe" new /pr "%LAYOUT%" /cf "target\msix\priconfig.xml" /mn "%LAYOUT%\AppxManifest.xml" /of "%LAYOUT%\resources.pri" /o >nul || goto :fail
 
 if not exist Release mkdir Release
+del /q "Release\*.msix" 2>nul
 set "OUT=Release\PLC-SCADA-Simulator-%MSIXVER%.msix"
 "%SDK%\makeappx.exe" pack /o /h SHA256 /d "%LAYOUT%" /p "%OUT%" >nul || goto :fail
 
