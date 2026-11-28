@@ -34,6 +34,21 @@ function buildList(items: MenuItem[], close: () => void): HTMLElement {
   const list = document.createElement("div");
   list.className = "menu-popup";
   list.setAttribute("role", "menu");
+  // Closing or switching submenus is delayed a little, so the pointer can
+  // cut a corner on its way into a submenu without losing it.
+  let timer: number | undefined;
+  const cancelPending = (): void => {
+    window.clearTimeout(timer);
+    timer = undefined;
+  };
+  const later = (fn: () => void): void => {
+    cancelPending();
+    timer = window.setTimeout(fn, 300);
+  };
+  const openChild = (): Element | null => list.querySelector(":scope > .menu-item > .menu-popup");
+  const closeChildren = (): void => {
+    for (const other of list.querySelectorAll(":scope > .menu-item > .menu-popup")) other.remove();
+  };
   for (const item of items) {
     if (item === "-") {
       const sep = document.createElement("div");
@@ -55,31 +70,37 @@ function buildList(items: MenuItem[], close: () => void): HTMLElement {
     if (keyNode) keyNode.textContent = item.shortcut ?? "";
     if (item.submenu) {
       const sub = item.submenu;
-      let child: HTMLElement | null = null;
       const show = (): void => {
-        if (child || !enabled) return;
-        for (const other of list.querySelectorAll(":scope > .menu-item > .menu-popup")) other.remove();
-        child = buildList(sub(), close);
+        cancelPending();
+        if (b.querySelector(":scope > .menu-popup") || !enabled) return;
+        closeChildren();
+        const child = buildList(sub(), close);
         child.classList.add("sub");
+        child.addEventListener("pointerenter", cancelPending);
         b.appendChild(child);
         keepOnScreen(child);
       };
-      b.addEventListener("pointerenter", show);
+      b.addEventListener("pointerenter", () => {
+        // Moving to another submenu while one is open waits a moment, so a
+        // diagonal path towards the open submenu does not switch it away.
+        if (openChild() && !b.querySelector(":scope > .menu-popup")) later(show);
+        else show();
+      });
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         show();
       });
-      b.addEventListener("pointerleave", (e) => {
-        if (child && !child.contains(e.relatedTarget as Node)) {
-          child.remove();
-          child = null;
-        }
+      b.addEventListener("pointerleave", () => {
+        later(() => b.querySelector(":scope > .menu-popup")?.remove());
       });
     } else {
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         close();
         item.action?.();
+      });
+      b.addEventListener("pointerenter", () => {
+        if (openChild()) later(closeChildren);
       });
     }
     list.appendChild(b);

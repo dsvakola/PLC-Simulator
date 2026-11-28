@@ -1248,28 +1248,38 @@ function menus(): MenuDef[] {
         "-",
         {
           label: "Examples",
-          submenu: () =>
-            PALETTE.map(
-              (g): MenuItem => ({
-                label: g.title,
-                submenu: () =>
-                  g.items.filter((i) => exampleText(i.id)).map((i): MenuItem => ({ label: i.name, action: () => void openExample(i) })),
-              }),
-            ).concat([
-              "-",
-              {
-                label: "Allen Bradley Style ladder",
-                submenu: () => AB_EXAMPLES.map(([id, title]): MenuItem => ({ label: title, action: () => void openAbExample(id, title) })),
-              },
-              {
-                label: "SCADA screens, Siemens PLC Style",
-                submenu: () => SCADA_EXAMPLES.map(([id, title]): MenuItem => ({ label: title, action: () => void openScadaExample(id, title) })),
-              },
-              {
-                label: "SCADA screens, Allen Bradley Style",
-                submenu: () => AB_SCADA_EXAMPLES.map(([id, title]): MenuItem => ({ label: title, action: () => void openAbScadaExample(id, title) })),
-              },
-            ]),
+          submenu: () => [
+            {
+              label: "Siemens PLC Style",
+              submenu: () =>
+                PALETTE.map(
+                  (g): MenuItem => ({
+                    label: g.title,
+                    submenu: () =>
+                      g.items.filter((i) => exampleText(i.id)).map((i): MenuItem => ({ label: i.name, action: () => void openExample(i) })),
+                  }),
+                ).concat([
+                  "-",
+                  {
+                    label: "SCADA screens",
+                    submenu: () => SCADA_EXAMPLES.map(([id, title]): MenuItem => ({ label: title, action: () => void openScadaExample(id, title) })),
+                  },
+                ]),
+            },
+            {
+              label: "Allen Bradley Style",
+              submenu: () => [
+                {
+                  label: "Ladder programs",
+                  submenu: () => AB_EXAMPLES.map(([id, title]): MenuItem => ({ label: title, action: () => void openAbExample(id, title) })),
+                },
+                {
+                  label: "SCADA screens",
+                  submenu: () => AB_SCADA_EXAMPLES.map(([id, title]): MenuItem => ({ label: title, action: () => void openAbScadaExample(id, title) })),
+                },
+              ],
+            },
+          ],
         },
         "-",
         { label: "Save", shortcut: "Ctrl+S", action: () => void save(false) },
