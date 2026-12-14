@@ -1,5 +1,7 @@
 # PLC & SCADA Simulator
 
+<p><a href="https://apps.microsoft.com/detail/9plgfxw1wbpf"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get PLC & SCADA Simulator from Microsoft"/></a></p>
+
 An offline Windows program for learning PLC programming, for students,
 teachers and hobbyists. Draw a program as a function block diagram (FBD),
 wire field devices to the academy's PLC training panel, and simulate it:
