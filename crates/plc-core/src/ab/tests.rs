@@ -534,3 +534,22 @@ fn an_unknown_name_is_still_reported_as_a_bad_address() {
     let e = errors(&["XIC Nothing OTE DO_00"]);
     assert_eq!(e.len(), 1);
 }
+
+#[test]
+fn tag_rows_show_addresses_and_problems() {
+    let p = tagged(
+        &[],
+        &[
+            ("Count", "COUNTER"),
+            ("Start", "I:0/0"),
+            ("bad name", "BOOL"),
+        ],
+    );
+    let rows = tag_rows(&p);
+    assert_eq!(rows.len(), 3);
+    let get = |n: &str| rows.iter().find(|r| r.name == n).expect("row");
+    assert_eq!(get("Count").address.as_deref(), Some("C5:0"));
+    assert_eq!(get("Start").address.as_deref(), Some("I:0/0"));
+    assert!(get("bad name").address.is_none());
+    assert!(get("bad name").problem.is_some());
+}

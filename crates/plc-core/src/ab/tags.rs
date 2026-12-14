@@ -92,25 +92,63 @@ fn kind_of(v: &str) -> Option<Kind> {
 /// the tag table itself come back as errors; the program is still returned
 /// so that it can be checked as far as possible.
 pub fn resolve(p: &Program) -> (Program, Vec<AbError>) {
-    let mut errors = Vec::new();
-    let mut err = |m: String| {
-        errors.push(AbError {
+    let (map, problems) = build(p);
+    let errors = problems
+        .into_iter()
+        .map(|(_, m)| AbError {
             rung: 0,
             element: None,
             message: format!("Tags: {m}"),
         })
-    };
+        .collect();
+    let mut out = p.clone();
+    for r in &mut out.rungs {
+        replace_all(&mut r.elements, &map);
+    }
+    (out, errors)
+}
+
+/// The tag table as the editor shows it: each tag the student defined, the
+/// address it stands for, and what is wrong with it (if anything).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagRow {
+    pub name: String,
+    pub address: Option<String>,
+    pub problem: Option<String>,
+}
+
+pub fn rows(p: &Program) -> Vec<TagRow> {
+    let (map, problems) = build(p);
+    p.tags
+        .keys()
+        .map(|name| TagRow {
+            name: name.clone(),
+            address: map.get(&name.trim().to_ascii_uppercase()).cloned(),
+            problem: problems
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, m)| m.clone()),
+        })
+        .collect()
+}
+
+/// Tag name (upper case) -> address, and the problems found, each with the
+/// tag it belongs to.
+fn build(p: &Program) -> (BTreeMap<String, String>, Vec<(String, String)>) {
+    let mut problems: Vec<(String, String)> = Vec::new();
+    let mut err = |name: &str, m: String| problems.push((name.to_string(), m));
     let mut map: BTreeMap<String, String> = BTreeMap::new();
     let mut used: BTreeSet<String> = BTreeSet::new();
     let mut auto: Vec<(String, Kind)> = Vec::new();
     for (name, value) in &p.tags {
         if let Some(m) = name_problem(name) {
-            err(m);
+            err(name, m);
             continue;
         }
         let key = name.trim().to_ascii_uppercase();
         if map.contains_key(&key) || auto.iter().any(|(k, _)| *k == key) {
-            err(format!("\"{}\" is defined twice.", name.trim()));
+            err(name, format!("\"{}\" is defined twice.", name.trim()));
             continue;
         }
         if let Some(k) = kind_of(value) {
@@ -119,7 +157,7 @@ pub fn resolve(p: &Program) -> (Program, Vec<AbError>) {
         }
         let addr = value.trim().to_ascii_uppercase();
         if parse_bit(&addr).is_err() && parse_word(&addr).is_err() {
-            err(format!(
+            err(name, format!(
                 "\"{}\" points to \"{}\", which is not an address or a type (BOOL, INT, TIMER, COUNTER).",
                 name.trim(),
                 value.trim()
@@ -182,16 +220,13 @@ pub fn resolve(p: &Program) -> (Program, Vec<AbError>) {
             Some(a) => {
                 map.insert(key, a);
             }
-            None => err(format!(
-                "There is no free place left for the tag \"{key}\"."
-            )),
+            None => err(
+                &key,
+                format!("There is no free place left for the tag \"{key}\"."),
+            ),
         }
     }
-    let mut out = p.clone();
-    for r in &mut out.rungs {
-        replace_all(&mut r.elements, &map);
-    }
-    (out, errors)
+    (map, problems)
 }
 
 fn replace_all(els: &mut [super::Element], map: &BTreeMap<String, String>) {
